@@ -16,7 +16,6 @@ import {
   assignTeamLead,
   removeOrganizationMember,
   removeProjectMember,
-  removeTeamMember,
 } from '../services/membershipService.js';
 import { createProject } from '../services/projectService.js';
 import { createTeam } from '../services/teamService.js';
@@ -28,7 +27,6 @@ import {
   send,
 } from './helpers/factories.js';
 
-const FORBIDDEN = { statusCode: 403 };
 const NOT_FOUND = { statusCode: 404 };
 const CONFLICT = { statusCode: 409 };
 
@@ -73,10 +71,10 @@ describe('membership rules', () => {
     const member = await createMember(acme.organization);
     const userId = member._id;
 
-    await assert.rejects(addProjectMember(outsider), FORBIDDEN);
-    await assert.rejects(assignProjectLead(outsider), FORBIDDEN);
-    await assert.rejects(addTeamMember({ teamId, userId }), FORBIDDEN);
-    await assert.rejects(assignTeamLead({ teamId, userId }), FORBIDDEN);
+    await assert.rejects(addProjectMember(outsider), CONFLICT);
+    await assert.rejects(assignProjectLead(outsider), CONFLICT);
+    await assert.rejects(addTeamMember({ teamId, userId }), CONFLICT);
+    await assert.rejects(assignTeamLead({ teamId, userId }), CONFLICT);
 
     // Failed assignments must not have demoted the current leads.
     assert.equal(await countProjectLeads(), 1);
@@ -128,7 +126,8 @@ describe('membership rules', () => {
     const userId = acme.teamLead._id;
     const filter = { team: teamId, user: userId };
     const original = await TeamMembership.findOne(filter);
-    await removeTeamMember({ teamId, userId });
+    await removeProjectMember({ projectId, userId });
+    await addProjectMember({ projectId, userId });
     const rejoined = await addTeamMember({ teamId, userId });
 
     assert.equal(rejoined.id, original.id);
@@ -187,7 +186,7 @@ describe('membership rules', () => {
       { email: developer.email }
     ).expect(201);
     await send(developer, 'post', '/api/invitations/accept', {
-      token: body.invitationToken,
+      token: body.data.invitationToken,
     }).expect(200);
 
     assert.equal(await OrganizationMembership.countDocuments(own), 1);

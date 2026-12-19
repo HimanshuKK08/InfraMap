@@ -63,10 +63,10 @@ export async function createWorkspace(name) {
 
   const projectId = project._id;
   const teamId = team._id;
-  await assignProjectLead({ projectId, userId: lead._id });
-  for (const user of [teamLead, developer, projectDeveloper]) {
+  for (const user of [lead, teamLead, developer, projectDeveloper]) {
     await addProjectMember({ projectId, userId: user._id });
   }
+  await assignProjectLead({ projectId, userId: lead._id });
   await assignTeamLead({ teamId, userId: teamLead._id });
   await addTeamMember({ teamId, userId: developer._id });
 

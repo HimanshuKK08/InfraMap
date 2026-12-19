@@ -5,7 +5,9 @@ import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import invitationRoutes from './routes/invitationRoutes.js';
+import joinRequestRoutes from './routes/joinRequestRoutes.js';
 import organizationRoutes from './routes/organizationRoutes.js';
+import projectRoutes from './routes/projectRoutes.js';
 import teamRoutes from './routes/teamRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 
@@ -30,7 +32,9 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/invitations', invitationRoutes);
+app.use('/api/projects', projectRoutes);
 app.use('/api/teams', teamRoutes);
+app.use('/api/join-requests', joinRequestRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 

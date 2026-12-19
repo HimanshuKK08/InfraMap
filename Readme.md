@@ -10,11 +10,10 @@ Users gain access through explicit memberships at each level, and their role can
 
 ## Current Status
 
-Phases 2 and 3 of the backend are implemented: database models, invitations, authentication, authorization, validation, error handling, read-only dashboard APIs and tests. The frontend is still a placeholder page.
+Phases 2 to 4 of the backend are implemented: database models, invitations, authentication, authorization, dashboards, and the management APIs for organizations, projects, teams, memberships and join requests. The frontend is still a placeholder page.
 
 Not implemented yet:
 
-- Management APIs for organizations, projects, teams and members. The business rules exist as services, but most have no endpoint.
 - Frontend screens.
 - Email delivery of invitations.
 - Services, service dependencies and activity history.
@@ -152,7 +151,7 @@ All models have `createdAt` and `updatedAt`.
 | User | `name`, `email`, `password`, `platformRole`, `isActive` | Unique email. `platformRole` is `platform_admin` or `null`. |
 | Organization | `name`, `description`, `headEmail`, `status` | `pending`, `active` or `inactive`. `headEmail` is a contact, not a permission. Names are not unique. |
 | OrganizationMembership | `user`, `organization`, `role`, `status` | `organization_head` or `member` |
-| Project | `name`, `description`, `organization`, `status` | Cannot move to another organization. |
+| Project | `name`, `description`, `repositoryUrl`, `organization`, `status` | Cannot move to another organization. |
 | ProjectMembership | `user`, `project`, `role`, `status` | `project_lead` or `developer` |
 | Team | `name`, `description`, `project`, `status` | Cannot move to another project. |
 | TeamMembership | `user`, `team`, `role`, `status` | `team_lead` or `developer` |
@@ -170,10 +169,20 @@ All models have `createdAt` and `updatedAt`.
 
 - Project membership requires an active organization membership, and team membership requires an active project membership.
 - Removing someone from an organization or project also removes them from everything below it and closes their pending join requests. Rejoining does not restore those lower memberships.
+- A Project Lead must already be a member of the project. Assigning a Team Lead also adds them to the team if needed.
 - Assigning a new lead demotes the previous one to developer.
+- A Team Lead cannot be removed from their team until someone else leads it. Removing a lead from the project or organization is allowed and leaves the position empty.
 - The Organization Head cannot be removed. Transferring that role is not implemented yet.
 
 Operations that change several documents run in a transaction.
+
+## Deletion
+
+`DELETE` never erases records. It sets an organization, project, team or membership to `inactive`.
+
+- Access checks require every parent to be active, so closing an organization or project also closes everything inside it. The memberships inside keep their own status.
+- Pending join requests are rejected, and deleting an organization also revokes its pending invitations.
+- There is no endpoint to restore a deleted organization, project or team. Removed members can be added again.
 
 ---
 
@@ -185,8 +194,8 @@ Only Platform Admin is a global role. Every other role is stored on a membership
 |---|---|---|
 | Platform Admin | `User.platformRole` | `npm run create-admin` |
 | Organization Head | OrganizationMembership | Platform Admin, by invitation |
-| Project Lead | ProjectMembership | Organization Head (endpoint in a later phase) |
-| Team Lead | TeamMembership | Project Lead (endpoint in a later phase) |
+| Project Lead | ProjectMembership | Organization Head |
+| Team Lead | TeamMembership | Organization Head or Project Lead |
 | Developer | ProjectMembership, TeamMembership | Default project and team role |
 
 ---
@@ -223,6 +232,8 @@ Tokens are random 256-bit values. They expire after 7 days and work once. The da
 | `requireOrganizationAccess(rules)` | Active members of `:organizationId` |
 | `requireProjectAccess(rules)` | Active members of `:projectId`, and the Organization Head |
 | `requireTeamAccess(rules)` | Anyone with access to the team's project |
+| `requireJoinRequestAccess(rules)` | The same, for the team a join request belongs to |
+| `allowPlatformAdminOr(check)` | Platform Admins, or whoever passes `check`. Only for organization details |
 
 `rules` narrows access to particular roles. This example allows the Project Lead or the Team Lead:
 
@@ -250,14 +261,61 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 | `GET /api/dashboard` | Logged in | Overview of everything the user's roles cover |
 | `GET /api/dashboard/projects/:projectId` | Project members, Organization Head | One project with its teams and members |
 | `GET /api/dashboard/teams/:teamId` | Project members, Organization Head | One team with its members and project |
-| `POST /api/organizations` | Platform Admin | Onboard an organization: `name`, `description`, `headEmail` |
-| `POST /api/organizations/:organizationId/head-invitation` | Platform Admin | Replace the Head invitation while pending: optional `headEmail` |
-| `POST /api/organizations/:organizationId/invitations` | Organization Head | Invite a member: `email` |
 | `POST /api/invitations/accept` | Logged in | Accept an invitation: `token` |
-| `POST /api/teams/:teamId/requests` | Project members | Ask to join a team |
-| `GET /api/teams/:teamId/requests` | Team Lead | List pending requests |
-| `POST /api/teams/:teamId/requests/:requestId/approve` | Team Lead | Approve and add the member |
-| `POST /api/teams/:teamId/requests/:requestId/reject` | Team Lead | Reject |
+
+"Head" below means the Organization Head of the organization concerned, and "project members" includes the leads. `PATCH` accepts any of the listed fields and rejects others.
+
+### Organizations
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `POST /api/organizations` | Platform Admin | Onboard an organization: `name`, `description`, `headEmail` |
+| `GET /api/organizations` | Platform Admin | List all organizations |
+| `GET /api/organizations/:organizationId` | Platform Admin, Head | Basic details |
+| `PATCH /api/organizations/:organizationId` | Platform Admin, Head | Update `name`, `description` |
+| `DELETE /api/organizations/:organizationId` | Platform Admin | Deactivate |
+| `POST /api/organizations/:organizationId/head-invitation` | Platform Admin | Replace the Head invitation while pending: optional `headEmail` |
+| `GET /api/organizations/:organizationId/members` | Head | Current and former members |
+| `DELETE /api/organizations/:organizationId/members/:userId` | Head | Remove a member |
+| `POST /api/organizations/:organizationId/invitations` | Head | Invite a member: `email` |
+| `POST /api/organizations/:organizationId/projects` | Head | Create a project: `name`, `description`, `repositoryUrl` |
+| `GET /api/organizations/:organizationId/projects` | Head | List active projects |
+
+### Projects
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /api/projects/:projectId` | Head, project members | Details |
+| `PATCH /api/projects/:projectId` | Head, Project Lead | Update `name`, `description`, `repositoryUrl` |
+| `DELETE /api/projects/:projectId` | Head | Deactivate |
+| `GET /api/projects/:projectId/members` | Head, project members | List members |
+| `POST /api/projects/:projectId/members` | Head | Add an organization member: `userId` |
+| `DELETE /api/projects/:projectId/members/:userId` | Head | Remove a member |
+| `PUT /api/projects/:projectId/lead` | Head | Assign or replace the Project Lead: `userId` |
+| `GET /api/projects/:projectId/teams` | Head, project members | List teams with their members |
+| `POST /api/projects/:projectId/teams` | Head, Project Lead | Create a team: `name`, `description` |
+
+### Teams
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `GET /api/teams/:teamId` | Head, project members | Details with members |
+| `PATCH /api/teams/:teamId` | Head, Project Lead | Update `name`, `description` |
+| `DELETE /api/teams/:teamId` | Head, Project Lead | Deactivate |
+| `PUT /api/teams/:teamId/lead` | Head, Project Lead | Assign or replace the Team Lead: `userId` |
+| `GET /api/teams/:teamId/members` | Head, project members | List members |
+| `POST /api/teams/:teamId/members` | Head, Project Lead, this team's Lead | Add a project member: `userId` |
+| `DELETE /api/teams/:teamId/members/:userId` | Head, Project Lead, this team's Lead | Remove a member |
+
+### Join requests
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `POST /api/teams/:teamId/join-requests` | Project members | Ask to join a team |
+| `GET /api/teams/:teamId/join-requests` | Head, Project Lead, this team's Lead | List pending requests |
+| `PATCH /api/join-requests/:requestId/approve` | Head, Project Lead, this team's Lead | Approve and add the member |
+| `PATCH /api/join-requests/:requestId/reject` | Head, Project Lead, this team's Lead | Reject |
+| `GET /api/join-requests/me` | Logged in | The caller's own requests |
 
 Joining a team never grants project access: the user must already be in the project when asking and when approved.
 
@@ -278,13 +336,13 @@ Every project has the same shape here and in `GET /api/dashboard/projects/:proje
 
 ## Responses
 
-Dashboard and `/api/users/me` responses have this shape:
+Successful responses have this shape. Deletions and removals have no `data`.
 
 ```json
 { "success": true, "message": "Dashboard fetched successfully", "data": {} }
 ```
 
-The authentication, invitation and join-request endpoints return their data without this wrapper.
+The exceptions are `/api/auth/*` and `/api/health`, which return their data without this wrapper.
 
 Every error from every endpoint has the shape below. `details` appears only for validation errors.
 

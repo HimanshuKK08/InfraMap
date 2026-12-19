@@ -14,6 +14,18 @@ import { runInTransaction } from '../utils/transaction.js';
 // Business rules for memberships. These functions do not check who is calling:
 // routes must authorize the caller with the access middleware first.
 
+// Active memberships with their users. Deactivated accounts are left out.
+export async function findActiveMembers(Model, filter) {
+  const memberships = await Model.find({ ...filter, status: 'active' })
+    .sort({ createdAt: 1 })
+    .populate({
+      path: 'user',
+      select: 'name email',
+      match: { isActive: true },
+    });
+  return memberships.filter(({ user }) => user);
+}
+
 // --- Shared helpers (always called inside a transaction) ---
 
 // Creates the membership, or reactivates the user's old one with the new role.
@@ -39,7 +51,7 @@ async function lockActiveMembership(Model, filter, message, session) {
     { $set: { updatedAt: new Date() } },
     { session }
   );
-  if (!membership) throw new AppError(403, message);
+  if (!membership) throw new AppError(409, message);
 }
 
 async function requireActiveUser(userId, session) {
@@ -110,7 +122,7 @@ async function replaceLead(Model, parent, userId, leadRole, session) {
 }
 
 // Closes requests that were settled by something other than a review.
-async function closePendingJoinRequests(filter, status, session) {
+export async function closePendingJoinRequests(filter, status, session) {
   await TeamJoinRequest.updateMany(
     { ...filter, status: 'pending' },
     { $set: { status, reviewedAt: new Date() } },
@@ -181,10 +193,15 @@ export function addProjectMember({ projectId, userId }) {
   });
 }
 
-// Works for any active organization member, in the project or not.
 export function assignProjectLead({ projectId, userId }) {
   return runInTransaction(async (session) => {
     await checkProjectEligibility(projectId, userId, session);
+    await lockActiveMembership(
+      ProjectMembership,
+      { user: userId, project: projectId },
+      'User must be an active member of the project',
+      session
+    );
     return replaceLead(
       ProjectMembership,
       { project: projectId },
@@ -248,12 +265,18 @@ export function assignTeamLead({ teamId, userId }) {
   });
 }
 
-// A single atomic update, so no transaction is needed.
+// The role is part of the update filter, so a member who becomes Team Lead at
+// the same moment is not removed.
 export async function removeTeamMember({ teamId, userId }) {
-  const membership = await TeamMembership.findOneAndUpdate(
-    { user: userId, team: teamId, status: 'active' },
-    { $set: { status: 'inactive' } },
-    { new: true }
+  const filter = { user: userId, team: teamId, status: 'active' };
+  const removed = await TeamMembership.findOneAndUpdate(
+    { ...filter, role: { $ne: 'team_lead' } },
+    { $set: { status: 'inactive' } }
   );
-  if (!membership) throw new AppError(404, 'Active membership not found');
+  if (removed) return;
+
+  if (await TeamMembership.exists(filter)) {
+    throw new AppError(409, 'Assign another Team Lead before removing this one');
+  }
+  throw new AppError(404, 'Active membership not found');
 }

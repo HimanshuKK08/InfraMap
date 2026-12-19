@@ -15,3 +15,11 @@ export const email = z
 export const invitationToken = z
   .string('Invitation token is required')
   .regex(/^[0-9a-f]{64}$/, 'Invitation token is not valid');
+
+export const userBody = z.strictObject({ userId: objectId });
+
+export function hasChanges(body) {
+  return Object.keys(body).length > 0;
+}
+
+export const NO_CHANGES = 'Provide at least one field to update';

@@ -30,11 +30,13 @@ describe('authentication', () => {
     admin = await createUser({ platformRole: 'platform_admin' });
   });
 
-  const createOrganization = () =>
-    send(admin, 'post', '/api/organizations', {
+  const createOrganization = async () => {
+    const response = await send(admin, 'post', '/api/organizations', {
       name: 'Acme',
       headEmail: HEAD_EMAIL,
     }).expect(201);
+    return response.body.data;
+  };
 
   const registration = (token, overrides) => ({
     token,
@@ -49,7 +51,7 @@ describe('authentication', () => {
 
   describe('invitations', () => {
     it('onboards an organization as pending and stores only the token hash', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       assert.equal(body.organization.status, 'pending');
       assert.match(body.invitationToken, /^[0-9a-f]{64}$/);
       assert.equal(JSON.stringify(body).includes('tokenHash'), false);
@@ -92,17 +94,17 @@ describe('authentication', () => {
         email: 'new@example.com',
         invitationType: 'organization_head',
       }).expect(201);
-      assert.equal(body.invitation.invitationType, 'member');
+      assert.equal(body.data.invitation.invitationType, 'member');
       await send(head, 'post', url, { email: head.email }).expect(409);
     });
 
     it('revokes the old Head invitation when a new one is issued', async () => {
-      const first = (await createOrganization()).body;
+      const first = await createOrganization();
       const url = `/api/organizations/${first.organization.id}/head-invitation`;
       const email = 'right@example.com';
       const second = (
         await send(admin, 'post', url, { headEmail: email }).expect(201)
-      ).body;
+      ).body.data;
 
       const replaced = await Invitation.findById(first.invitation.id);
       assert.equal(replaced.status, 'revoked');
@@ -115,7 +117,7 @@ describe('authentication', () => {
 
   describe('registration', () => {
     it('registers the Head and activates the organization', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       const response = await register(body.invitationToken, {
         email: ' HEAD@Example.com ',
       }).expect(201);
@@ -144,7 +146,7 @@ describe('authentication', () => {
         { email }
       ).expect(201);
 
-      const response = await register(body.invitationToken, {
+      const response = await register(body.data.invitationToken, {
         email,
         role: 'organization_head',
         platformRole: 'platform_admin',
@@ -162,7 +164,7 @@ describe('authentication', () => {
     });
 
     it('rejects missing, unknown and mismatched invitations', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       const token = body.invitationToken;
       for (const attempt of [
         registration(undefined),
@@ -179,7 +181,7 @@ describe('authentication', () => {
     });
 
     it('enforces the password rules before using the invitation', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       for (const password of [
         'short',
         'a'.repeat(73),
@@ -196,7 +198,7 @@ describe('authentication', () => {
     });
 
     it('rejects an expired invitation and records the expiry', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       await Invitation.updateOne(
         { _id: body.invitation.id },
         { expiresAt: new Date(Date.now() - 1000) }
@@ -210,7 +212,7 @@ describe('authentication', () => {
     });
 
     it('accepts an invitation once, even when used twice at the same time', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       const results = await Promise.all([
         register(body.invitationToken),
         register(body.invitationToken),
@@ -226,7 +228,7 @@ describe('authentication', () => {
     });
 
     it('saves nothing when a later step fails', async () => {
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       // The organization is activated after the user is saved. Make that fail.
       await Organization.updateOne(
         { _id: body.organization.id },
@@ -243,7 +245,7 @@ describe('authentication', () => {
     it('sends existing users to the accept endpoint instead', async () => {
       const existing = await createUser({ email: HEAD_EMAIL });
       const stranger = await createUser();
-      const { body } = await createOrganization();
+      const body = await createOrganization();
       const accept = { token: body.invitationToken };
 
       await register(body.invitationToken).expect(409);
@@ -251,7 +253,7 @@ describe('authentication', () => {
       await send(stranger, 'post', ACCEPT, accept).expect(400);
 
       const response = await send(existing, 'post', ACCEPT, accept).expect(200);
-      assert.equal(response.body.role, 'organization_head');
+      assert.equal(response.body.data.role, 'organization_head');
       await send(existing, 'post', ACCEPT, accept).expect(400);
     });
   });

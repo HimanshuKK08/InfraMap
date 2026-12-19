@@ -35,7 +35,7 @@ describe('errors', () => {
     }
 
     const { developer } = await createWorkspace();
-    const badUrl = await send(developer, 'get', '/api/teams/%E0%A4%A/requests');
+    const badUrl = await send(developer, 'get', '/api/teams/%E0%A4%A/members');
     assert.equal(badUrl.status, 400);
     assert.deepEqual(badUrl.body, {
       success: false,
@@ -53,7 +53,7 @@ describe('errors', () => {
 
   it('rejects invalid IDs in URLs', async () => {
     const user = await createUser();
-    const url = '/api/teams/123/requests';
+    const url = '/api/teams/123/join-requests';
     const { body } = await send(user, 'post', url).expect(400);
     assert.equal(body.details[0].field, 'teamId');
   });

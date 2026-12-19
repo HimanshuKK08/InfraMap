@@ -1,7 +1,18 @@
 import { z } from 'zod';
-import { email, invitationToken, objectId } from './common.js';
+import {
+  NO_CHANGES,
+  email,
+  hasChanges,
+  invitationToken,
+  objectId,
+} from './common.js';
 
 export const organizationParams = z.object({ organizationId: objectId });
+
+export const organizationMemberParams = z.object({
+  organizationId: objectId,
+  userId: objectId,
+});
 
 export const createOrganizationBody = z.object({
   name: z
@@ -16,6 +27,14 @@ export const createOrganizationBody = z.object({
     .optional(),
   headEmail: email,
 });
+
+// The Head's email only changes together with a new invitation, through
+// POST /api/organizations/:organizationId/head-invitation.
+export const updateOrganizationBody = createOrganizationBody
+  .omit({ headEmail: true })
+  .partial()
+  .strict()
+  .refine(hasChanges, NO_CHANGES);
 
 export const reissueHeadInvitationBody = z.object({
   headEmail: email.optional(),

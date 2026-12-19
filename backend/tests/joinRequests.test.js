@@ -8,7 +8,12 @@ import {
 import { addTeamMember, assignTeamLead } from '../services/membershipService.js';
 import { createTeam } from '../services/teamService.js';
 import { useTestDatabase } from './helpers/database.js';
-import { createMember, createWorkspace, send } from './helpers/factories.js';
+import {
+  createMember,
+  createUser,
+  createWorkspace,
+  send,
+} from './helpers/factories.js';
 
 describe('team join requests', () => {
   useTestDatabase();
@@ -18,14 +23,14 @@ describe('team join requests', () => {
   let applicant;
   beforeEach(async () => {
     acme = await createWorkspace('Acme');
-    url = `/api/teams/${acme.team.id}/requests`;
+    url = `/api/teams/${acme.team.id}/join-requests`;
     applicant = acme.projectDeveloper;
   });
 
   const submit = async () =>
-    (await send(applicant, 'post', url).expect(201)).body.request;
+    (await send(applicant, 'post', url).expect(201)).body.data;
   const review = (user, request, decision) =>
-    send(user, 'post', `${url}/${request.id}/${decision}`);
+    send(user, 'patch', `/api/join-requests/${request.id}/${decision}`);
   const findMembership = () =>
     TeamMembership.findOne({ user: applicant._id, team: acme.team._id });
   const statusOf = async ({ id }) => (await TeamJoinRequest.findById(id)).status;
@@ -47,8 +52,8 @@ describe('team join requests', () => {
       user: acme.lead.id,
       status: 'approved',
     }).expect(201);
-    assert.equal(body.request.user, applicant.id);
-    assert.equal(body.request.status, 'pending');
+    assert.equal(body.data.user, applicant.id);
+    assert.equal(body.data.status, 'pending');
     assert.equal(await findMembership(), null);
   });
 
@@ -62,7 +67,7 @@ describe('team join requests', () => {
     await send(acme.developer, 'post', url).expect(409);
   });
 
-  it('can be reviewed only by the Team Lead of that team', async () => {
+  it('cannot be reviewed by other leads, developers or outsiders', async () => {
     const request = await submit();
     const infra = await createTeam({
       projectId: acme.project._id,
@@ -70,27 +75,76 @@ describe('team join requests', () => {
     });
     await assignTeamLead({ teamId: infra._id, userId: acme.developer._id });
 
-    for (const user of [acme.head, acme.lead, acme.developer, applicant]) {
+    const globex = await createWorkspace('Globex');
+    const admin = await createUser({ platformRole: 'platform_admin' });
+
+    // acme.developer now leads another team in the same project.
+    for (const user of [
+      acme.developer,
+      applicant,
+      globex.head,
+      globex.teamLead,
+      admin,
+    ]) {
       await send(user, 'get', url).expect(403);
       await review(user, request, 'approve').expect(403);
       await review(user, request, 'reject').expect(403);
     }
-    // Another team's lead also cannot reach it through their own team.
-    await send(
-      acme.developer,
-      'post',
-      `/api/teams/${infra.id}/requests/${request.id}/approve`
-    ).expect(404);
 
     assert.equal(await statusOf(request), 'pending');
     assert.equal(await findMembership(), null);
+  });
+
+  it('can also be reviewed by the Head and the Project Lead', async () => {
+    for (const reviewer of [acme.head, acme.lead]) {
+      const request = await submit();
+      const { body } = await send(reviewer, 'get', url).expect(200);
+      assert.equal(body.data.length, 1);
+      await review(reviewer, request, 'reject').expect(200);
+    }
+    const request = await submit();
+    await review(acme.lead, request, 'approve').expect(200);
+    assert.equal((await findMembership()).status, 'active');
+  });
+
+  it('lets only one of two simultaneous reviews succeed', async () => {
+    const request = await submit();
+    const results = await Promise.all([
+      review(acme.teamLead, request, 'approve'),
+      review(acme.lead, request, 'reject'),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
+    const approved = (await statusOf(request)) === 'approved';
+    assert.equal((await findMembership()) !== null, approved);
+  });
+
+  it('shows users their own history only', async () => {
+    const request = await submit();
+    await review(acme.teamLead, request, 'reject').expect(200);
+    await submit();
+
+    const mine = await send(applicant, 'get', '/api/join-requests/me');
+    assert.deepEqual(
+      mine.body.data.map(({ status, team, project }) => [
+        status,
+        team.name,
+        project.name,
+      ]),
+      [
+        ['pending', 'Core', 'Platform'],
+        ['rejected', 'Core', 'Platform'],
+      ]
+    );
+    const other = await send(acme.developer, 'get', '/api/join-requests/me');
+    assert.deepEqual(other.body.data, []);
+    await send(null, 'get', '/api/join-requests/me').expect(401);
   });
 
   it('creates the membership on approval, once', async () => {
     const request = await submit();
     const list = await send(acme.teamLead, 'get', url).expect(200);
     assert.deepEqual(
-      list.body.requests.map(({ id, userEmail }) => [id, userEmail]),
+      list.body.data.map(({ id, user }) => [id, user.email]),
       [[request.id, applicant.email]]
     );
 
@@ -103,8 +157,8 @@ describe('team join requests', () => {
     assert.equal(stored.status, 'approved');
     assert.equal(stored.reviewedBy.equals(acme.teamLead._id), true);
 
-    await review(acme.teamLead, request, 'approve').expect(404);
-    await review(acme.teamLead, request, 'reject').expect(404);
+    await review(acme.teamLead, request, 'approve').expect(409);
+    await review(acme.teamLead, request, 'reject').expect(409);
   });
 
   it('reactivates a former membership on approval', async () => {
@@ -123,7 +177,7 @@ describe('team join requests', () => {
     const request = await submit();
     await review(acme.teamLead, request, 'reject').expect(200);
     assert.equal(await findMembership(), null);
-    await review(acme.teamLead, request, 'approve').expect(404);
+    await review(acme.teamLead, request, 'approve').expect(409);
     await submit();
   });
 
@@ -133,7 +187,7 @@ describe('team join requests', () => {
       { user: applicant._id, project: acme.project._id },
       { status: 'inactive' }
     );
-    await review(acme.teamLead, request, 'approve').expect(403);
+    await review(acme.teamLead, request, 'approve').expect(409);
     assert.equal(await findMembership(), null);
     // The whole approval was rolled back.
     assert.equal(await statusOf(request), 'pending');

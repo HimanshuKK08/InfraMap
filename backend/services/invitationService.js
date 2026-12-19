@@ -83,7 +83,7 @@ export function reissueHeadInvitation({ organizationId, headEmail, invitedBy }) 
       await Organization.findById(organizationId).session(session);
     if (!organization) throw new AppError(404, 'Organization not found');
     if (organization.status !== 'pending') {
-      throw new AppError(409, 'Organization has already been onboarded');
+      throw new AppError(409, 'Organization is not awaiting onboarding');
     }
 
     if (headEmail) organization.headEmail = headEmail;

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { isRepositoryUrl } from '../utils/repositoryUrl.js';
 
 const projectSchema = new mongoose.Schema(
   {
@@ -14,6 +15,17 @@ const projectSchema = new mongoose.Schema(
       type: String,
       trim: true,
       maxlength: [1000, 'Description cannot exceed 1000 characters'],
+      default: '',
+    },
+
+    repositoryUrl: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Repository URL cannot exceed 500 characters'],
+      validate: {
+        validator: isRepositoryUrl,
+        message: 'Repository URL must start with http:// or https://',
+      },
       default: '',
     },
 

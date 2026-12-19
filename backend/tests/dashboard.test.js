@@ -321,10 +321,9 @@ describe('dashboard', () => {
     const user = acme.developer;
     await assignTeamLead({ teamId: infra._id, userId: user._id });
     await joinGlobex(user);
-    await assignProjectLead({
-      projectId: globex.project._id,
-      userId: user._id,
-    });
+    const inGlobex = { projectId: globex.project._id, userId: user._id };
+    await addProjectMember(inGlobex);
+    await assignProjectLead(inGlobex);
 
     const { projects } = await get(user, DASHBOARD);
     const roles = Object.fromEntries(

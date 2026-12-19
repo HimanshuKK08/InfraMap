@@ -6,47 +6,19 @@ import {
   Team,
   TeamMembership,
 } from '../models/index.js';
+import { toMember, toProjectInfo, toTeamInfo } from '../utils/formatters.js';
 import { getActiveMemberships } from './accessService.js';
+import { findActiveMembers } from './membershipService.js';
+import { listOrganizations } from './organizationService.js';
 
 // Read-only data for the dashboards. The project and team functions take the
 // documents loaded by the access middleware rather than IDs, so they cannot be
 // called for a resource that has not been authorized.
 
-// Active memberships with their users. Deactivated accounts are left out.
-async function findMemberships(Model, filter) {
-  const memberships = await Model.find({ ...filter, status: 'active' })
-    .sort({ createdAt: 1 })
-    .populate({
-      path: 'user',
-      select: 'name email',
-      match: { isActive: true },
-    });
-  return memberships.filter(({ user }) => user);
-}
-
-function toMember({ user, role }) {
-  return { id: user.id, name: user.name, email: user.email, role };
-}
-
-function toProjectInfo(project) {
-  return {
-    id: project.id,
-    name: project.name,
-    description: project.description,
-    organization: String(project.organization),
-    status: project.status,
-    createdAt: project.createdAt,
-  };
-}
-
 function toTeam(team, memberships, userId) {
   const members = memberships.map(toMember);
   return {
-    id: team.id,
-    name: team.name,
-    description: team.description,
-    status: team.status,
-    createdAt: team.createdAt,
+    ...toTeamInfo(team),
     yourRole: members.find(({ id }) => id === String(userId))?.role ?? null,
     lead: members.find(({ role }) => role === 'team_lead') ?? null,
     totalMembers: members.length,
@@ -60,10 +32,10 @@ async function describeProjects(projects, userId) {
 
   const inProjects = { project: { $in: projects.map(({ _id }) => _id) } };
   const [projectMemberships, teams] = await Promise.all([
-    findMemberships(ProjectMembership, inProjects),
+    findActiveMembers(ProjectMembership, inProjects),
     Team.find({ ...inProjects, status: 'active' }).sort({ name: 1 }),
   ]);
-  const teamMemberships = await findMemberships(TeamMembership, {
+  const teamMemberships = await findActiveMembers(TeamMembership, {
     team: { $in: teams.map(({ _id }) => _id) },
   });
 
@@ -97,30 +69,8 @@ async function describeProjects(projects, userId) {
 
 // For Platform Admins: onboarding details only, nothing from inside.
 async function getPlatformOverview() {
-  const [organizations, headMemberships] = await Promise.all([
-    Organization.find().sort({ createdAt: -1 }),
-    findMemberships(OrganizationMembership, { role: 'organization_head' }),
-  ]);
-
-  return {
-    totalOrganizations: organizations.length,
-    organizations: organizations.map((organization) => {
-      const head = headMemberships.find((membership) =>
-        membership.organization.equals(organization._id)
-      );
-      return {
-        id: organization.id,
-        name: organization.name,
-        description: organization.description,
-        status: organization.status,
-        headEmail: organization.headEmail,
-        head: head
-          ? { id: head.user.id, name: head.user.name, email: head.user.email }
-          : null,
-        createdAt: organization.createdAt,
-      };
-    }),
-  };
+  const organizations = await listOrganizations();
+  return { totalOrganizations: organizations.length, organizations };
 }
 
 // For Organization Heads: everything inside the organizations they head.
@@ -130,7 +80,7 @@ async function describeOrganizations(organizationIds, userId) {
   const inOrganizations = { organization: { $in: organizationIds } };
   const [organizations, memberships, projects] = await Promise.all([
     Organization.find({ _id: { $in: organizationIds } }).sort({ name: 1 }),
-    findMemberships(OrganizationMembership, inOrganizations),
+    findActiveMembers(OrganizationMembership, inOrganizations),
     Project.find({ ...inOrganizations, status: 'active' }).sort({ name: 1 }),
   ]);
   const describedProjects = await describeProjects(projects, userId);
@@ -190,7 +140,7 @@ export async function getProjectDashboard(project, userId) {
 }
 
 export async function getTeamDashboard(team, project, userId) {
-  const memberships = await findMemberships(TeamMembership, { team: team._id });
+  const memberships = await findActiveMembers(TeamMembership, { team: team._id });
   return {
     ...toTeam(team, memberships, userId),
     project: toProjectInfo(project),

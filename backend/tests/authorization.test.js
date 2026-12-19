@@ -9,7 +9,10 @@ import {
 } from '../middleware/authorize.js';
 import { errorHandler } from '../middleware/errorHandler.js';
 import { OrganizationMembership, User } from '../models/index.js';
-import { assignProjectLead } from '../services/membershipService.js';
+import {
+  addProjectMember,
+  assignProjectLead,
+} from '../services/membershipService.js';
 import { useTestDatabase } from './helpers/database.js';
 import {
   createMember,
@@ -111,10 +114,9 @@ describe('authorization', () => {
       organization: globex.organization,
       role: 'member',
     });
-    await assignProjectLead({
-      projectId: globex.project._id,
-      userId: user._id,
-    });
+    const inGlobex = { projectId: globex.project._id, userId: user._id };
+    await addProjectMember(inGlobex);
+    await assignProjectLead(inGlobex);
 
     const manage = ({ project }) => `/projects/${project.id}/manage`;
     assert.equal(await statusOf(user, manage(globex)), 200);

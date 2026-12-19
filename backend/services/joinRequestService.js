@@ -35,20 +35,30 @@ export function listPendingJoinRequests(teamId) {
     .populate('user', 'name email');
 }
 
-// Moves a pending request to its final status. Matching on the team stops a
-// Team Lead from reviewing another team's request through their own team's URL.
+export function listOwnJoinRequests(userId) {
+  return TeamJoinRequest.find({ user: userId })
+    .sort({ createdAt: -1 })
+    .populate({
+      path: 'team',
+      select: 'name project',
+      populate: { path: 'project', select: 'name' },
+    });
+}
+
+// Moves a pending request to its final status. Matching on the status means
+// that only the first of two simultaneous reviews succeeds.
 async function closeRequest({ teamId, requestId, reviewerId, status }, session) {
   const request = await TeamJoinRequest.findOneAndUpdate(
     { _id: requestId, team: teamId, status: 'pending' },
     { $set: { status, reviewedBy: reviewerId, reviewedAt: new Date() } },
     { new: true, session }
   );
-  if (!request) throw new AppError(404, 'Pending join request not found');
+  if (!request) throw new AppError(409, 'Join request is no longer pending');
   return request;
 }
 
 // Eligibility is checked again because the user may have lost access since
-// asking. Callers must confirm that the reviewer is this team's Team Lead.
+// asking. Callers must confirm that the reviewer may manage this team.
 export function approveJoinRequest({ teamId, requestId, reviewerId }) {
   return runInTransaction(async (session) => {
     const request = await closeRequest(

@@ -4,6 +4,7 @@ import {
   Project,
   ProjectMembership,
   Team,
+  TeamJoinRequest,
   TeamMembership,
 } from '../models/index.js';
 
@@ -85,6 +86,12 @@ export async function getTeamAccess(
     : null;
 
   return { ...projectAccess, team, teamRole: membership?.role ?? null };
+}
+
+// Access to a join request is access to the team it belongs to.
+export async function getJoinRequestAccess(userId, requestId) {
+  const request = await TeamJoinRequest.findById(requestId);
+  return request && getTeamAccess(userId, request.team);
 }
 
 // Memberships that currently grant access, for the current-user endpoint.

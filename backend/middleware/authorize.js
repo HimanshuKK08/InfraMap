@@ -1,4 +1,5 @@
 import {
+  getJoinRequestAccess,
   getOrganizationAccess,
   getProjectAccess,
   getTeamAccess,
@@ -14,6 +15,15 @@ export function requirePlatformAdmin(req, res, next) {
     return next(new AppError(403, 'Platform Admin access is required'));
   }
   next();
+}
+
+// For organization details, which a Platform Admin may manage without being a
+// member. Never use this for anything inside an organization.
+export function allowPlatformAdminOr(otherCheck) {
+  return (req, res, next) =>
+    req.user.platformRole === 'platform_admin'
+      ? next()
+      : otherCheck(req, res, next);
 }
 
 // Without rules, any access is enough. With rules, the user must hold at least
@@ -69,6 +79,14 @@ export function requireTeamAccess(rules) {
   return requireAccess(
     'team',
     (userId, params) => getTeamAccess(userId, params.teamId, params),
+    rules
+  );
+}
+
+export function requireJoinRequestAccess(rules) {
+  return requireAccess(
+    'join request',
+    (userId, params) => getJoinRequestAccess(userId, params.requestId),
     rules
   );
 }
