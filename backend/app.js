@@ -3,9 +3,11 @@ import cors from 'cors';
 import { env } from './config/env.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
 import invitationRoutes from './routes/invitationRoutes.js';
 import organizationRoutes from './routes/organizationRoutes.js';
 import teamRoutes from './routes/teamRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 
 const app = express();
 
@@ -29,6 +31,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/invitations', invitationRoutes);
 app.use('/api/teams', teamRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -3,7 +3,7 @@ import * as authService from '../services/authService.js';
 import { registerWithInvitation } from '../services/invitationService.js';
 import { signToken } from '../utils/jwt.js';
 
-function toProfile(user) {
+export function toProfile(user) {
   return {
     id: user.id,
     name: user.name,

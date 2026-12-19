@@ -10,15 +10,16 @@ Users gain access through explicit memberships at each level, and their role can
 
 ## Current Status
 
-Phase 2, the backend foundation, is implemented: database models, invitations, authentication, authorization, validation, error handling and tests. The frontend is still a placeholder page.
+Phases 2 and 3 of the backend are implemented: database models, invitations, authentication, authorization, validation, error handling, read-only dashboard APIs and tests. The frontend is still a placeholder page.
 
 Not implemented yet:
 
-- Management and dashboard APIs for organizations, projects, teams and members. The business rules exist as services, but most have no endpoint.
+- Management APIs for organizations, projects, teams and members. The business rules exist as services, but most have no endpoint.
 - Frontend screens.
 - Email delivery of invitations.
-- Socket.IO notifications.
 - Services, service dependencies and activity history.
+
+All communication uses REST APIs. Real-time features are not planned.
 
 ## Technology Stack
 
@@ -245,6 +246,10 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 | `POST /api/auth/login` | Public | Log in: `email`, `password` |
 | `GET /api/auth/me` | Logged in | Profile and memberships that currently grant access |
 | `POST /api/auth/logout` | Logged in | See the logout note above |
+| `GET /api/users/me` | Logged in | Same data as `/api/auth/me`, in the dashboard response format |
+| `GET /api/dashboard` | Logged in | Overview of everything the user's roles cover |
+| `GET /api/dashboard/projects/:projectId` | Project members, Organization Head | One project with its teams and members |
+| `GET /api/dashboard/teams/:teamId` | Project members, Organization Head | One team with its members and project |
 | `POST /api/organizations` | Platform Admin | Onboard an organization: `name`, `description`, `headEmail` |
 | `POST /api/organizations/:organizationId/head-invitation` | Platform Admin | Replace the Head invitation while pending: optional `headEmail` |
 | `POST /api/organizations/:organizationId/invitations` | Organization Head | Invite a member: `email` |
@@ -256,16 +261,38 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 
 Joining a team never grants project access: the user must already be in the project when asking and when approved.
 
-## Errors
+## Dashboards
 
-Every error has the same shape. `details` appears only for validation errors.
+Dashboard endpoints are read-only. `GET /api/dashboard` returns the same sections to everyone, because one user can hold several roles. Sections that do not apply are `null` or empty.
+
+| Section | Filled for | Contents |
+|---|---|---|
+| `platform` | Platform Admin | Number of organizations, and for each its name, description, status, Head and creation date |
+| `organizations` | Organization Head | Each organization they head, with statistics, members and all projects |
+| `projects` | Project Lead, Team Lead, Developer | Each project they are a member of |
+
+Every project has the same shape here and in `GET /api/dashboard/projects/:projectId`: details, `lead`, `statistics`, `members` and `teams`. Each team has its `lead` and `members`.
+
+- `yourRole` on a project or team is the caller's role there, or `null` if they are not a member. An Organization Head sees `null` unless they have joined.
+- Only active organizations, projects, teams, memberships and accounts appear. The Platform Admin list also includes pending and inactive organizations.
+
+## Responses
+
+Dashboard and `/api/users/me` responses have this shape:
+
+```json
+{ "success": true, "message": "Dashboard fetched successfully", "data": {} }
+```
+
+The authentication, invitation and join-request endpoints return their data without this wrapper.
+
+Every error from every endpoint has the shape below. `details` appears only for validation errors.
 
 ```json
 {
-  "error": {
-    "message": "Validation failed",
-    "details": [{ "field": "email", "message": "Email is required" }]
-  }
+  "success": false,
+  "message": "Validation failed",
+  "details": [{ "field": "email", "message": "Email is required" }]
 }
 ```
 

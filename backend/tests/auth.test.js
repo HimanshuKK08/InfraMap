@@ -189,7 +189,7 @@ describe('authentication', () => {
         const response = await register(body.invitationToken, {
           password,
         }).expect(400);
-        assert.equal(response.body.error.details[0].field, 'password');
+        assert.equal(response.body.details[0].field, 'password');
       }
       const invitation = await Invitation.findById(body.invitation.id);
       assert.equal(invitation.status, 'pending');
@@ -318,7 +318,7 @@ describe('authentication', () => {
       await me(`Bearer ${unsigned}`).expect(401);
 
       const response = await me(`Bearer ${expired}`).expect(401);
-      assert.equal(response.body.error.message, 'Token has expired');
+      assert.equal(response.body.message, 'Token has expired');
     });
 
     it('stops working when the user is deactivated or deleted', async () => {

@@ -56,5 +56,5 @@ export function errorHandler(error, req, res, next) {
 
   const { statusCode, message, details } =
     known ?? new AppError(500, 'Internal server error');
-  res.status(statusCode).json({ error: { message, details } });
+  res.status(statusCode).json({ success: false, message, details });
 }

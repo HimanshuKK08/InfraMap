@@ -31,19 +31,22 @@ describe('errors', () => {
       [await post(large), 413, 'Request body is too large'],
     ]) {
       assert.equal(response.status, status);
-      assert.deepEqual(response.body, { error: { message } });
+      assert.deepEqual(response.body, { success: false, message });
     }
 
     const { developer } = await createWorkspace();
     const badUrl = await send(developer, 'get', '/api/teams/%E0%A4%A/requests');
     assert.equal(badUrl.status, 400);
-    assert.deepEqual(badUrl.body, { error: { message: 'Invalid request' } });
+    assert.deepEqual(badUrl.body, {
+      success: false,
+      message: 'Invalid request',
+    });
   });
 
   it('reports each invalid field', async () => {
     const { body } = await request(app).post(LOGIN).send({}).expect(400);
     assert.deepEqual(
-      body.error.details.map(({ field }) => field),
+      body.details.map(({ field }) => field),
       ['email', 'password']
     );
   });
@@ -52,7 +55,7 @@ describe('errors', () => {
     const user = await createUser();
     const url = '/api/teams/123/requests';
     const { body } = await send(user, 'post', url).expect(400);
-    assert.equal(body.error.details[0].field, 'teamId');
+    assert.equal(body.details[0].field, 'teamId');
   });
 
   it('maps database errors and never exposes unexpected ones', async () => {
@@ -73,7 +76,7 @@ describe('errors', () => {
     await get('/cast').expect(400);
     const validation = await get('/validation').expect(400);
     assert.deepEqual(
-      validation.body.error.details.map(({ field }) => field).sort(),
+      validation.body.details.map(({ field }) => field).sort(),
       ['name', 'organization']
     );
 
@@ -83,7 +86,8 @@ describe('errors', () => {
     log.mock.restore();
     assert.equal(log.mock.callCount(), 1);
     assert.deepEqual(unexpected.body, {
-      error: { message: 'Internal server error' },
+      success: false,
+      message: 'Internal server error',
     });
   });
 
