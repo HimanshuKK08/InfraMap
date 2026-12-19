@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose';
 
 const organizationMembershipSchema = new mongoose.Schema(
@@ -32,26 +31,25 @@ const organizationMembershipSchema = new mongoose.Schema(
   }
 );
 
-// A user can have only one active membership
-// in a particular organization.
+// One record per user and organization, whatever its status. Leaving marks
+// the record inactive and rejoining reactivates that same record.
 organizationMembershipSchema.index(
-  {
-    user: 1,
-    organization: 1,
-  },
+  { user: 1, organization: 1 },
+  { unique: true }
+);
+
+// At most one active Organization Head.
+organizationMembershipSchema.index(
+  { organization: 1 },
   {
     unique: true,
-    partialFilterExpression: {
-      status: 'active',
-    },
+    name: 'one_active_head_per_organization',
+    partialFilterExpression: { role: 'organization_head', status: 'active' },
   }
 );
 
 // Useful for retrieving active members of an organization.
-organizationMembershipSchema.index({
-  organization: 1,
-  status: 1,
-});
+organizationMembershipSchema.index({ organization: 1, status: 1 });
 
 const OrganizationMembership = mongoose.model(
   'OrganizationMembership',

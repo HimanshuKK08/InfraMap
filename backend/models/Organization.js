@@ -1,5 +1,5 @@
-
 import mongoose from 'mongoose';
+import { EMAIL_PATTERN, MAX_EMAIL_LENGTH } from '../utils/email.js';
 
 const organizationSchema = new mongoose.Schema(
   {
@@ -18,24 +18,25 @@ const organizationSchema = new mongoose.Schema(
       default: '',
     },
 
-    // Email of the intended Organization Head.
-    // Actual access will be established through
-    // OrganizationMembership.
+    // Onboarding contact only. Access is always decided by
+    // OrganizationMembership, never by this field.
     headEmail: {
       type: String,
       required: [true, 'Organization Head email is required'],
       lowercase: true,
       trim: true,
-      match: [
-        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-        'Please provide a valid email address',
+      maxlength: [
+        MAX_EMAIL_LENGTH,
+        `Email cannot exceed ${MAX_EMAIL_LENGTH} characters`,
       ],
+      match: [EMAIL_PATTERN, 'Please provide a valid email address'],
     },
 
+    // Becomes active when the Organization Head accepts their invitation.
     status: {
       type: String,
-      enum: ['active', 'inactive'],
-      default: 'active',
+      enum: ['pending', 'active', 'inactive'],
+      default: 'pending',
     },
   },
   {
@@ -43,9 +44,6 @@ const organizationSchema = new mongoose.Schema(
   }
 );
 
-const Organization = mongoose.model(
-  'Organization',
-  organizationSchema
-);
+const Organization = mongoose.model('Organization', organizationSchema);
 
 export default Organization;

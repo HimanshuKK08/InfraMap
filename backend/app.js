@@ -1,11 +1,18 @@
 import express from 'express';
 import cors from 'cors';
+import { env } from './config/env.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
+import authRoutes from './routes/authRoutes.js';
+import invitationRoutes from './routes/invitationRoutes.js';
+import organizationRoutes from './routes/organizationRoutes.js';
+import teamRoutes from './routes/teamRoutes.js';
 
 const app = express();
 
+app.disable('x-powered-by');
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: env.clientUrl || 'http://localhost:5173',
     credentials: true,
   })
 );
@@ -17,5 +24,13 @@ app.get('/api/health', (req, res) => {
     message: 'InfraMap backend is running',
   });
 });
+
+app.use('/api/auth', authRoutes);
+app.use('/api/organizations', organizationRoutes);
+app.use('/api/invitations', invitationRoutes);
+app.use('/api/teams', teamRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
