@@ -51,7 +51,7 @@ async function closeRequest({ teamId, requestId, reviewerId, status }, session) 
   const request = await TeamJoinRequest.findOneAndUpdate(
     { _id: requestId, team: teamId, status: 'pending' },
     { $set: { status, reviewedBy: reviewerId, reviewedAt: new Date() } },
-    { new: true, session }
+    { returnDocument: 'after', session }
   );
   if (!request) throw new AppError(409, 'Join request is no longer pending');
   return request;

@@ -98,16 +98,46 @@ describe('errors', () => {
       clientUrl: 'http://localhost:5173',
       jwtSecret: 's'.repeat(32),
       jwtExpiresIn: '1h',
+      trustProxy: '0',
+      smtpPort: '587',
+      smtpSecure: 'false',
+    };
+    const withEmail = {
+      ...valid,
+      smtpHost: 'smtp.example.com',
+      smtpUser: 'user',
+      smtpPassword: 'hidden-value',
+      emailFromAddress: 'noreply@example.com',
     };
     assert.doesNotThrow(() => validateEnv(valid));
+    assert.doesNotThrow(() => validateEnv(withEmail));
     for (const [key, value, message] of [
       ['port', 'abc', /PORT/],
       ['mongodbUri', undefined, /MONGODB_URI is required/],
       ['clientUrl', undefined, /CLIENT_URL/],
+      ['clientUrl', 'http://localhost:5173/', /CLIENT_URL/],
+      ['clientUrl', 'localhost:5173', /CLIENT_URL/],
+      ['trustProxy', 'true', /TRUST_PROXY/],
       ['jwtSecret', 'short', /JWT_SECRET/],
       ['jwtExpiresIn', '3600', /JWT_EXPIRES_IN/],
     ]) {
       assert.throws(() => validateEnv({ ...valid, [key]: value }), message);
+    }
+    for (const [key, value, message] of [
+      ['smtpHost', '', /SMTP_HOST/],
+      ['smtpPort', 'abc', /SMTP_PORT/],
+      ['smtpPort', '465', /SMTP_SECURE must be true for port 465/],
+      ['smtpSecure', 'true', /SMTP_SECURE must be false for port 587/],
+      ['smtpSecure', 'yes', /SMTP_SECURE must be true or false/],
+      ['smtpUser', undefined, /set together/],
+      ['emailFromAddress', undefined, /EMAIL_FROM_ADDRESS/],
+      ['emailFromAddress', 'InfraMap', /EMAIL_FROM_ADDRESS/],
+    ]) {
+      assert.throws(
+        () => validateEnv({ ...withEmail, [key]: value }),
+        (error) =>
+          message.test(error.message) && !error.message.includes('hidden-value')
+      );
     }
   });
 });

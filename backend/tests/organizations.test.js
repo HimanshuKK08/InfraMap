@@ -9,6 +9,7 @@ import {
 } from '../models/index.js';
 import { removeOrganizationMember } from '../services/membershipService.js';
 import { useTestDatabase } from './helpers/database.js';
+import { findToken } from './helpers/email.js';
 import {
   PASSWORD,
   createUser,
@@ -42,7 +43,7 @@ describe('organization management', () => {
         headEmail: 'Boss@Initech.com',
       }).expect(201);
 
-      const { organization, invitation, invitationToken } = body.data;
+      const { organization, invitation } = body.data;
       assert.equal(body.success, true);
       assert.equal(organization.name, 'Initech');
       assert.equal(organization.status, 'pending');
@@ -53,7 +54,7 @@ describe('organization management', () => {
       assert.equal(await OrganizationMembership.countDocuments(filter), 0);
 
       await send(null, 'post', '/api/auth/register', {
-        token: invitationToken,
+        token: findToken('boss@initech.com'),
         name: 'Boss',
         email: 'boss@initech.com',
         password: PASSWORD,
@@ -158,7 +159,7 @@ describe('organization management', () => {
 
   describe('deletion', () => {
     it('closes everything inside and keeps the records', async () => {
-      const { body } = await send(acme.head, 'post', `${url}/invitations`, {
+      await send(acme.head, 'post', `${url}/invitations`, {
         email: 'late@example.com',
       }).expect(201);
       await send(
@@ -178,7 +179,7 @@ describe('organization management', () => {
         await send(user, 'get', path).expect(403);
       }
       await send(null, 'post', '/api/auth/register', {
-        token: body.data.invitationToken,
+        token: findToken('late@example.com'),
         name: 'Late',
         email: 'late@example.com',
         password: PASSWORD,

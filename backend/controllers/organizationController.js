@@ -12,21 +12,20 @@ import sendSuccess from '../utils/sendSuccess.js';
 
 export async function createOrganization(req, res) {
   const { name, description, headEmail } = req.body;
-  const { organization, invitation, token } =
+  const { organization, invitation } =
     await createOrganizationWithHeadInvitation({
       name,
       description,
       headEmail,
-      invitedBy: req.user._id,
+      inviter: req.user,
     });
 
   sendSuccess(
     res,
-    'Organization created successfully',
+    'Organization created and invitation emailed successfully',
     {
       organization: toOrganizationInfo(organization),
       invitation: toInvitationInfo(invitation),
-      invitationToken: token,
     },
     201
   );

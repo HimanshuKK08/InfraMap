@@ -14,6 +14,8 @@ import userRoutes from './routes/userRoutes.js';
 const app = express();
 
 app.disable('x-powered-by');
+// Needed to see the caller's real IP address behind a reverse proxy.
+app.set('trust proxy', Number(env.trustProxy));
 app.use(
   cors({
     origin: env.clientUrl || 'http://localhost:5173',

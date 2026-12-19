@@ -10,12 +10,11 @@ Users gain access through explicit memberships at each level, and their role can
 
 ## Current Status
 
-Phases 2 to 4 of the backend are implemented: database models, invitations, authentication, authorization, dashboards, and the management APIs for organizations, projects, teams, memberships and join requests. The frontend is still a placeholder page.
+Phases 2 to 5 of the backend are implemented: database models, invitations with email delivery, authentication, authorization, dashboards, and the management APIs for organizations, projects, teams, memberships and join requests. The frontend is still a placeholder page.
 
 Not implemented yet:
 
-- Frontend screens.
-- Email delivery of invitations.
+- Frontend screens, including the page that invitation links open.
 - Services, service dependencies and activity history.
 
 All communication uses REST APIs. Real-time features are not planned.
@@ -29,6 +28,7 @@ All communication uses REST APIs. Real-time features are not planned.
 | Database | MongoDB (replica set), Mongoose |
 | Authentication | JWT, bcrypt |
 | Request validation | Zod |
+| Email | Nodemailer over SMTP |
 | Tests | Node.js test runner, Supertest, mongodb-memory-server |
 
 ---
@@ -73,10 +73,12 @@ Copy `backend/.env.example` to `backend/.env` and fill it in. Git ignores `.env`
 |---|---|
 | `PORT` | Server port. Defaults to 5000. |
 | `MONGODB_URI` | Connection string of a replica set. |
-| `CLIENT_URL` | Frontend origin allowed by CORS. |
+| `CLIENT_URL` | Frontend origin, without a path or trailing slash. Used for CORS and invitation links. |
+| `TRUST_PROXY` | Number of reverse proxies in front of the server. Defaults to 0. Needed for login rate limiting to see real client addresses. |
 | `JWT_SECRET` | Signing secret, at least 32 characters. |
 | `JWT_EXPIRES_IN` | Token lifetime with a unit, such as `30m`, `1h` or `7d`. |
 | `PLATFORM_ADMIN_*` | Read only by `npm run create-admin`. |
+| `SMTP_*`, `EMAIL_FROM_*` | Email delivery. Optional, see the next section. |
 
 Generate a secret with:
 
@@ -85,6 +87,41 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 The server validates these values and lists every problem before it exits.
+
+### Email
+
+| Variable | Purpose |
+|---|---|
+| `SMTP_HOST` | Mail server. Leave empty to run without email. |
+| `SMTP_PORT` | Defaults to 587. |
+| `SMTP_SECURE` | `false` for port 587, `true` for port 465. Defaults to `false`. |
+| `SMTP_USER`, `SMTP_PASSWORD` | Login for the mail server. Set both or neither. |
+| `EMAIL_FROM_ADDRESS` | Sender address. Required when email is configured. |
+| `EMAIL_FROM_NAME` | Sender name. Defaults to `InfraMap`. |
+
+**Without email:** leave `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM_ADDRESS` empty. The server starts with a warning and everything works except creating organizations and invitations, which return `503` without saving anything.
+
+**Local testing:** run a mail catcher such as [Mailpit](https://mailpit.axllent.org), which accepts every email and shows it in the browser at `http://localhost:8025`. Nothing leaves your computer.
+
+```env
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_SECURE=false
+EMAIL_FROM_ADDRESS=noreply@example.com
+```
+
+**Gmail:** turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords) and use it instead of your normal password. Put the values only in `.env`.
+
+```env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=<your Gmail address>
+SMTP_PASSWORD=<the app password>
+EMAIL_FROM_ADDRESS=<your Gmail address>
+```
+
+Any other SMTP provider works the same way with the host, port and login it gives you. Most require a sender address or domain that you have verified with them. With a login on an unencrypted port, the server insists on STARTTLS, so the password is never sent in the clear.
 
 ## 4. Create the Platform Admin
 
@@ -114,7 +151,7 @@ npm run start:backend  # backend without file watching
 npm run test:backend
 ```
 
-Tests never use `MONGODB_URI`. Each test file starts its own temporary replica set, so transactions and unique indexes are real. The first run downloads a MongoDB binary. To use an installed one instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+Tests never use `MONGODB_URI` and never contact a mail server. Each test file starts its own temporary replica set, so transactions and unique indexes are real. The first run downloads a MongoDB binary. To use an installed one instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
 
 ---
 
@@ -130,6 +167,7 @@ backend/
 ├── controllers/      Translate HTTP requests and responses
 ├── routes/           Endpoints and the middleware protecting them
 ├── middleware/       authenticate, authorize, validate, errorHandler
+├── templates/        Email contents
 ├── validators/       Zod schemas for request bodies and URL parameters
 ├── utils/            Passwords, tokens, transactions, errors
 ├── scripts/          createPlatformAdmin.js
@@ -213,13 +251,26 @@ The token contains only the user ID. The user and their roles are read from the 
 ## Invitation workflow
 
 1. A Platform Admin creates an organization. It starts as `pending`, and an invitation for its Head is issued.
-2. The Head registers with the invitation token and the invited email address. The organization becomes `active`.
+2. The Head opens the emailed link and registers with its token and the invited email address. The organization becomes `active`.
 3. The Head invites members, who register the same way.
 4. Someone who already has an account logs in and accepts the invitation instead.
 
 Tokens are random 256-bit values. They expire after 7 days and work once. The database stores only their SHA-256 hash. Issuing a new invitation for the same person revokes the previous one.
 
-> **Limitation:** until email delivery exists, the API returns the token to the inviter, who must pass it on privately. Whoever holds the token can register with the invited address, so registration does not yet prove ownership of that address.
+The link has the form `CLIENT_URL/accept-invitation#token=...`. The frontend page for it is not built yet. It must read the token from the part after `#`, which browsers do not send to web servers, and pass it to `POST /api/auth/register` or `POST /api/invitations/accept`. The token is never returned by the API or logged.
+
+### When an email cannot be sent
+
+The invitation is saved first and then emailed, because an email cannot be part of a database transaction. If sending fails or times out, the API returns `502` and undoes its work:
+
+- **New organization:** the organization and its invitation are removed, so you can repeat the request.
+- **Member or replacement Head invitation:** the new invitation is revoked. Any earlier invitation it replaced stays revoked too, so send another one.
+
+A mail server can deliver a message and still time out. The link in that email then does not work, and the next attempt sends a valid one. A `201` response means that the mail server accepted the message. It cannot detect a later bounce.
+
+## Login rate limit
+
+After 20 failed logins within 15 minutes, an IP address gets `429` until the window ends. Successful logins do not count. The counts are kept in memory, so they reset on restart and are separate for each server process.
 
 ---
 
@@ -362,4 +413,7 @@ Every error from every endpoint has the shape below. `details` appears only for 
 | 404 | Unknown route or record |
 | 409 | Conflict with existing data |
 | 413 | Request body too large |
+| 429 | Too many failed logins |
 | 500 | Unexpected error. Details are logged on the server and never returned. |
+| 502 | The mail server did not accept the email |
+| 503 | Email is not configured |

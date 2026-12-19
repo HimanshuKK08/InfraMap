@@ -2,33 +2,31 @@ import * as invitationService from '../services/invitationService.js';
 import { toInvitationInfo } from '../utils/formatters.js';
 import sendSuccess from '../utils/sendSuccess.js';
 
-// Email delivery belongs to a later phase. Until then the token is returned to
-// the inviter, who passes it on. This is the only time it is available.
-function sendInvitation(res, { invitation, token }) {
+function sendInvitation(res, invitation) {
   sendSuccess(
     res,
-    'Invitation created successfully',
-    { invitation: toInvitationInfo(invitation), invitationToken: token },
+    'Invitation created and emailed successfully',
+    { invitation: toInvitationInfo(invitation) },
     201
   );
 }
 
 export async function reissueHeadInvitation(req, res) {
-  const issued = await invitationService.reissueHeadInvitation({
+  const invitation = await invitationService.reissueHeadInvitation({
     organizationId: req.params.organizationId,
     headEmail: req.body.headEmail,
-    invitedBy: req.user._id,
+    inviter: req.user,
   });
-  sendInvitation(res, issued);
+  sendInvitation(res, invitation);
 }
 
 export async function inviteMember(req, res) {
-  const issued = await invitationService.inviteMember({
+  const invitation = await invitationService.inviteMember({
     organizationId: req.params.organizationId,
     email: req.body.email,
-    invitedBy: req.user._id,
+    inviter: req.user,
   });
-  sendInvitation(res, issued);
+  sendInvitation(res, invitation);
 }
 
 export async function acceptInvitation(req, res) {

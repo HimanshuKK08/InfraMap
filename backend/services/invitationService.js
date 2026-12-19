@@ -4,12 +4,15 @@ import {
   OrganizationMembership,
   User,
 } from '../models/index.js';
+import { env } from '../config/env.js';
+import { buildInvitationEmail } from '../templates/invitationEmail.js';
 import AppError from '../utils/AppError.js';
 import {
   generateInvitationToken,
   hashInvitationToken,
 } from '../utils/invitationToken.js';
 import { runInTransaction } from '../utils/transaction.js';
+import { requireEmailConfigured, sendEmail } from './emailService.js';
 import { activateMembership } from './membershipService.js';
 
 const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -18,8 +21,9 @@ function isExpired(invitation) {
   return invitation.expiresAt <= new Date();
 }
 
-// Creates an invitation and closes the pending one it replaces, if any.
-// The plain token is returned once here and cannot be recovered later.
+// Creates an invitation and closes the pending one it replaces, if any. The
+// plain token goes into the email and cannot be recovered later. It must never
+// reach an API response or a log.
 async function issueInvitation(
   { organizationId, email, invitationType, invitedBy },
   session
@@ -51,34 +55,90 @@ async function issueInvitation(
   return { invitation, token };
 }
 
+// Runs after the invitation is saved, because an email cannot take part in a
+// transaction. On any failure `undo` makes the invitation unusable. That also
+// covers a timeout where the email was delivered anyway: its link stops
+// working, and the next attempt sends a new one.
+async function emailInvitation({ invitation, token, organization }, inviter, undo) {
+  try {
+    const content = buildInvitationEmail({
+      organizationName: organization.name,
+      inviterName: inviter.name,
+      invitationType: invitation.invitationType,
+      // After "#", the token is never sent to the web server or its logs.
+      acceptUrl: `${env.clientUrl}/accept-invitation#token=${token}`,
+      expiresAt: invitation.expiresAt,
+    });
+    await sendEmail({ to: invitation.email, ...content });
+  } catch (error) {
+    await undo();
+    throw error;
+  }
+}
+
+function revokeInvitation(invitation) {
+  return Invitation.updateOne(
+    { _id: invitation._id, status: 'pending' },
+    { $set: { status: 'revoked' } }
+  );
+}
+
+// Leaves nothing behind, so trying again does not create a duplicate. Does
+// nothing if the Head has already accepted.
+function discardOrganization(organization) {
+  return runInTransaction(async (session) => {
+    const { deletedCount } = await Organization.deleteOne(
+      { _id: organization._id, status: 'pending' },
+      { session }
+    );
+    if (deletedCount === 0) return;
+    await Invitation.deleteMany(
+      { organization: organization._id },
+      { session }
+    );
+  });
+}
+
 // --- Creating invitations (callers must authorize the user first) ---
 
-export function createOrganizationWithHeadInvitation({
+export async function createOrganizationWithHeadInvitation({
   name,
   description,
   headEmail,
-  invitedBy,
+  inviter,
 }) {
-  return runInTransaction(async (session) => {
+  requireEmailConfigured();
+
+  const issued = await runInTransaction(async (session) => {
     const organization = new Organization({ name, description, headEmail });
     await organization.save({ session });
 
-    const issued = await issueInvitation(
+    const created = await issueInvitation(
       {
         organizationId: organization._id,
         email: organization.headEmail,
         invitationType: 'organization_head',
-        invitedBy,
+        invitedBy: inviter._id,
       },
       session
     );
-    return { organization, ...issued };
+    return { organization, ...created };
   });
+
+  const { organization, invitation } = issued;
+  await emailInvitation(issued, inviter, () => discardOrganization(organization));
+  return { organization, invitation };
 }
 
 // For an invitation that expired, was lost, or went to the wrong address.
-export function reissueHeadInvitation({ organizationId, headEmail, invitedBy }) {
-  return runInTransaction(async (session) => {
+export async function reissueHeadInvitation({
+  organizationId,
+  headEmail,
+  inviter,
+}) {
+  requireEmailConfigured();
+
+  const issued = await runInTransaction(async (session) => {
     const organization =
       await Organization.findById(organizationId).session(session);
     if (!organization) throw new AppError(404, 'Organization not found');
@@ -89,20 +149,33 @@ export function reissueHeadInvitation({ organizationId, headEmail, invitedBy }) 
     if (headEmail) organization.headEmail = headEmail;
     await organization.save({ session });
 
-    return issueInvitation(
+    const created = await issueInvitation(
       {
         organizationId: organization._id,
         email: organization.headEmail,
         invitationType: 'organization_head',
-        invitedBy,
+        invitedBy: inviter._id,
       },
       session
     );
+    return { organization, ...created };
   });
+
+  const { invitation } = issued;
+  await emailInvitation(issued, inviter, () => revokeInvitation(invitation));
+  return invitation;
 }
 
-export function inviteMember({ organizationId, email, invitedBy }) {
-  return runInTransaction(async (session) => {
+export async function inviteMember({ organizationId, email, inviter }) {
+  requireEmailConfigured();
+
+  const issued = await runInTransaction(async (session) => {
+    const organization = await Organization.findOne({
+      _id: organizationId,
+      status: 'active',
+    }).session(session);
+    if (!organization) throw new AppError(404, 'Active organization not found');
+
     const user = await User.findOne({ email }).session(session);
     const isMember =
       user &&
@@ -113,11 +186,21 @@ export function inviteMember({ organizationId, email, invitedBy }) {
       }).session(session));
     if (isMember) throw new AppError(409, 'User is already an active member');
 
-    return issueInvitation(
-      { organizationId, email, invitationType: 'member', invitedBy },
+    const created = await issueInvitation(
+      {
+        organizationId,
+        email,
+        invitationType: 'member',
+        invitedBy: inviter._id,
+      },
       session
     );
+    return { organization, ...created };
   });
+
+  const { invitation } = issued;
+  await emailInvitation(issued, inviter, () => revokeInvitation(invitation));
+  return invitation;
 }
 
 // --- Accepting invitations ---
@@ -163,7 +246,7 @@ async function redeemInvitation(invitation, user, session) {
       { session }
     );
     if (!activated) {
-      throw new AppError(409, 'Organization has already been onboarded');
+      throw new AppError(409, 'Organization is not awaiting onboarding');
     }
   } else {
     const organization = await Organization.exists({

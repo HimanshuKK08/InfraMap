@@ -117,7 +117,7 @@ async function replaceLead(Model, parent, userId, leadRole, session) {
   return Model.findOneAndUpdate(
     { ...parent, user: userId },
     { $set: { role: leadRole, status: 'active' } },
-    { session, upsert: true, new: true, runValidators: true }
+    { session, upsert: true, returnDocument: 'after', runValidators: true }
   );
 }
 

@@ -10,6 +10,7 @@ import {
 import { hashInvitationToken } from '../utils/invitationToken.js';
 import { signToken } from '../utils/jwt.js';
 import { useTestDatabase } from './helpers/database.js';
+import { findToken } from './helpers/email.js';
 import {
   PASSWORD,
   createActiveOrganization,
@@ -35,7 +36,7 @@ describe('authentication', () => {
       name: 'Acme',
       headEmail: HEAD_EMAIL,
     }).expect(201);
-    return response.body.data;
+    return { ...response.body.data, invitationToken: findToken(HEAD_EMAIL) };
   };
 
   const registration = (token, overrides) => ({
@@ -109,7 +110,8 @@ describe('authentication', () => {
       const replaced = await Invitation.findById(first.invitation.id);
       assert.equal(replaced.status, 'revoked');
       await register(first.invitationToken).expect(400);
-      await register(second.invitationToken, { email }).expect(201);
+      assert.equal(second.invitation.email, email);
+      await register(findToken(email), { email }).expect(201);
       // Once onboarded, a Platform Admin cannot introduce another Head.
       await send(admin, 'post', url, {}).expect(409);
     });
@@ -139,14 +141,14 @@ describe('authentication', () => {
     it('registers a regular member and ignores privileged fields', async () => {
       const { organization, head } = await createActiveOrganization();
       const email = 'dev@example.com';
-      const { body } = await send(
+      await send(
         head,
         'post',
         `/api/organizations/${organization.id}/invitations`,
         { email }
       ).expect(201);
 
-      const response = await register(body.data.invitationToken, {
+      const response = await register(findToken(email), {
         email,
         role: 'organization_head',
         platformRole: 'platform_admin',

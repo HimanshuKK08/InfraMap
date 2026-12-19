@@ -20,6 +20,7 @@ import {
 import { createProject } from '../services/projectService.js';
 import { createTeam } from '../services/teamService.js';
 import { useTestDatabase } from './helpers/database.js';
+import { findToken } from './helpers/email.js';
 import {
   createMember,
   createUser,
@@ -179,14 +180,14 @@ describe('membership rules', () => {
     const own = { user: developer._id, organization: organizationId };
     await removeOrganizationMember({ organizationId, userId: developer._id });
 
-    const { body } = await send(
+    await send(
       head,
       'post',
       `/api/organizations/${organizationId}/invitations`,
       { email: developer.email }
     ).expect(201);
     await send(developer, 'post', '/api/invitations/accept', {
-      token: body.data.invitationToken,
+      token: findToken(developer.email),
     }).expect(200);
 
     assert.equal(await OrganizationMembership.countDocuments(own), 1);

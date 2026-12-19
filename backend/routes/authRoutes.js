@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as authController from '../controllers/authController.js';
 import { authenticate } from '../middleware/authenticate.js';
+import { limitFailedLogins } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { loginBody, registerBody } from '../validators/authValidators.js';
@@ -14,6 +15,7 @@ router.post(
 );
 router.post(
   '/login',
+  limitFailedLogins,
   validate({ body: loginBody }),
   asyncHandler(authController.login)
 );
