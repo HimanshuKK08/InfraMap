@@ -6,42 +6,48 @@ Managing these relationships manually across spreadsheets, chat threads, and dis
 
 **That's where InfraMap comes in.**
 
-InfraMap is an organization-centric engineering workspace built on the MERN stack (developed as part of a Software Developer Intern assignment). It provides a structured platform to manage organizations, projects, engineering teams, and developer memberships through contextual role-based access control and an interactive radial project-team hierarchy.
+InfraMap is an organization-centric engineering workspace built using the MERN stack. It provides a structured platform to manage organizations, projects, engineering teams, and developer memberships through contextual role-based access control and an interactive radial project-team hierarchy.
+
+Developed as part of a Software Developer Intern assignment, InfraMap focuses on simplifying engineering organization, team ownership, membership management, and access control.
 
 ---
 
 ## Demo Credentials
 
-When started with `DEMO_MODE=true` (or seeded via `npm run seed`), InfraMap initializes **NovaTech** (5 projects, 22 teams, 16 members) along with four additional sample organizations (`FinEdge`, `MedCore`, `ByteForge`, `CartFlow`) so you can explore the workspace immediately without manual setup.
+To explore the application, populate the demo environment by running `npm run seed` from the repository root after configuring MongoDB.
 
-All demo accounts share the same password: `DemoPassword123!`
+The seed script creates **NovaTech** with 5 projects, 22 teams and 16 members, along with four additional sample organizations: `FinEdge`, `MedCore`, `ByteForge` and `CartFlow`.
+
+All demo accounts share the same password:
+
+`DemoPassword123!`
 
 ### Primary Demo Accounts
 
 | Role | Email | Password | What to Explore |
 |---|---|---|---|
-| **Platform Admin** | `admin@inframap.demo` | `DemoPassword123!` | Platform-level organization directory (`5` organizations), onboarding status, and organization creation/updates without access to internal projects or members. |
-| **NovaTech Organization Head** | `head@novatech.demo` | `DemoPassword123!` | Full NovaTech overview (`5` projects, `22` teams, `16` members), project creation, Project Lead allocation, member management, and invitations. |
-| **NovaTech Project Lead** | `lead.project@novatech.demo` | `DemoPassword123!` | Assigned projects (`Customer Portal` as Project Lead with `5` teams; `Analytics Platform` as Developer), interactive radial team flowchart, team management, and Team Lead assignments. |
+| **Platform Admin** | `admin@inframap.demo` | `DemoPassword123!` | Platform-level organization directory, organization creation and updates. Cannot access internal projects, teams or members. |
+| **NovaTech Organization Head** | `head@novatech.demo` | `DemoPassword123!` | NovaTech overview, projects, teams, members, project creation, Project Lead allocation and invitations. |
+| **NovaTech Project Lead** | `lead.project@novatech.demo` | `DemoPassword123!` | Customer Portal as Project Lead and Analytics Platform as Developer, interactive team hierarchy, team management and Team Lead assignments. |
 
 ### Additional Role Perspectives
 
 | Role | Email | Password | Context |
 |---|---|---|---|
-| **Team Lead** | `lead.team@novatech.demo` | `DemoPassword123!` | Leads `NovaTech -> Customer Portal -> Frontend Team` (`6` members and `2` pending join requests to review) and participates as Developer in `Design System`. |
-| **Developer** | `dev@novatech.demo` | `DemoPassword123!` | Member of `Backend API Team` and `QA Automation` in `Customer Portal`, plus `Data Pipeline` and `Telemetry SDK` in `Analytics Platform`; has `1` pending join request and can request to join `Frontend Team`. |
+| **Team Lead** | `lead.team@novatech.demo` | `DemoPassword123!` | Leads the Frontend Team in Customer Portal, with 6 members and 2 pending join requests. Also participates as a Developer in Design System. |
+| **Developer** | `dev@novatech.demo` | `DemoPassword123!` | Member of Backend API Team and QA Automation in Customer Portal, and Data Pipeline and Telemetry SDK in Analytics Platform. Has a pending join request and can request to join Frontend Team. |
 
 ---
 
 ## Development Phases
 
-1. **Project Foundation & Database Design**: Monorepo workspace setup (`frontend/` and `backend/`), environment validation, and Mongoose schemas with unique and partial indexes enforcing hierarchical integrity.
-2. **Authentication & Contextual RBAC**: Stateless JWT authentication, bcrypt password hashing, login rate limiting, and hierarchical access-check middleware (`authenticate` and `authorize`).
-3. **Organization, Project & Team APIs**: Transactional REST services and Zod request validation for organization onboarding, project lifecycle, team management, and soft-deactivation cascades.
-4. **Membership, Invitations & Join Requests**: Email-addressed invitation acceptance/rejection, project-to-team eligibility enforcement, and team join-request submission and review workflows.
-5. **Frontend Integration & Role Dashboards**: React Router protected routes, `AuthContext` session synchronization, and role-specific views across Platform Admin, Organization Head, Project Lead, Team Lead, and Developer.
-6. **Interactive Project-Team Hierarchy**: Floating header layout, tri-colour design system, and a radial mind-map flowchart placing the active project at the center with expandable team nodes.
-7. **Demo Initialization & Automated Testing**: Idempotent, lock-protected automatic demo initialization (`DEMO_MODE=true`), manual seed CLI, and integration tests covering all roles and edge cases.
+1. **Project Foundation & Database Design:** Monorepo setup (`frontend/` and `backend/`), environment configuration, and Mongoose schemas with unique and partial indexes enforcing hierarchical integrity.
+2. **Authentication & Contextual RBAC:** JWT authentication, bcrypt password hashing, login rate limiting, and hierarchical authorization middleware.
+3. **Organization, Project & Team APIs:** REST APIs and request validation for organization onboarding, project lifecycle, team management and deactivation workflows.
+4. **Membership, Invitations & Join Requests:** Invitation acceptance/rejection, project-to-team membership enforcement, and team join-request submission and review.
+5. **Frontend Integration & Role Dashboards:** Protected routes, session management and role-specific interfaces for all five application roles.
+6. **Interactive Project-Team Hierarchy:** Floating navigation, a tri-colour design system, and a radial mind-map visualization with the project at the centre and expandable team nodes.
+7. **Demo Data & Testing:** Reusable demo data seeding, integration testing, role-based workflow verification and final application refinement.
 
 ---
 
@@ -50,117 +56,246 @@ All demo accounts share the same password: `DemoPassword123!`
 | Category | Technologies |
 |---|---|
 | **Frontend** | React 19, Vite 6, React Router DOM 7, JavaScript (ES Modules) |
-| **Styling & UI** | Tailwind CSS 4 (`@tailwindcss/vite`), `lucide-react` |
-| **Backend** | Node.js (`>=22`), Express 4, Zod 4, `cors`, `dotenv` |
-| **Database** | MongoDB (Replica Set for multi-document transactions), Mongoose 9 |
-| **Authentication & Security** | JSON Web Tokens (`jsonwebtoken`), `bcrypt`, `express-rate-limit` |
-| **Testing & Dev Tooling** | Node.js test runner (`node --test`), `supertest`, `mongodb-memory-server-core`, `nodemon`, `concurrently` |
+| **Styling & UI** | Tailwind CSS 4, `@tailwindcss/vite`, `lucide-react` |
+| **Backend** | Node.js (>=22), Express 4, Zod 4, CORS, dotenv |
+| **Database** | MongoDB (Replica Set), Mongoose 9 |
+| **Authentication & Security** | JSON Web Tokens (`jsonwebtoken`), bcrypt, `express-rate-limit` |
+| **Testing & Development Tools** | Node.js Test Runner, Supertest, `mongodb-memory-server-core`, Nodemon, Concurrently |
 
 ---
 
 ## Architecture
 
-InfraMap separates presentation, request validation, authorization, business rules, and persistence across distinct layers.
+InfraMap follows a layered client-server architecture that separates presentation, API handling, authentication, authorization, business logic and database persistence.
 
 ```mermaid
-flowchart LR
-    Browser["User / Browser"] --> Frontend["React + Vite Frontend"]
-    Frontend -->|"REST API + JWT"| Middleware
+flowchart TB
+    User["User / Browser"]
 
-    subgraph Backend["Node.js + Express Backend"]
-        direction LR
-        Middleware["Auth, Validation & Access Middleware"] --> Services["Controllers & Business Services"]
-        Services --> Models["Mongoose Models"]
+    subgraph Frontend["Frontend - React + Vite"]
+        direction TB
+        UI["Pages & Components"]
+        Router["React Router & Protected Routes"]
+        AuthState["Auth Context & Session State"]
+        API["API Client - REST Requests"]
+        
+        UI --> Router
+        Router --> AuthState
+        AuthState --> API
     end
 
-    Models -->|"Transactions & Queries"| MongoDB[("MongoDB Replica Set")]
+    subgraph Backend["Backend - Node.js + Express"]
+        direction TB
+        Routes["API Routes"]
+        Auth["JWT Authentication"]
+        Validate["Request Validation"]
+        Authorize["Contextual Authorization"]
+        Controllers["Controllers"]
+        Services["Business Logic & Services"]
+        
+        Routes --> Auth
+        Auth --> Validate
+        Validate --> Authorize
+        Authorize --> Controllers
+        Controllers --> Services
+    end
+
+    subgraph Persistence["Data Layer"]
+        Models["Mongoose Models"]
+        DB[("MongoDB Replica Set")]
+        Models --> DB
+    end
+
+    User --> UI
+    API -->|"HTTP / REST + JWT"| Routes
+    Services --> Models
 ```
 
-- **Frontend (`frontend/src/`)**: Handles client routing, session state (`AuthContext`), permission-aware UI rendering (`utils/permissions.js`), and API communication (`services/client.js`). Frontend checks control visibility only; the backend enforces all permissions.
-- **Middleware (`backend/middleware/`)**: Verifies the JWT and loads the active user on every request (`authenticate`), validates request payloads and URL parameters with Zod (`validate`), rate-limits failed logins, and resolves contextual hierarchy access (`authorize`).
-- **Controllers & Services (`backend/controllers/`, `backend/services/`)**: Controllers translate HTTP requests/responses while services implement transactional business logic, access cascading, and membership rules.
-- **Models & Database (`backend/models/`)**: Mongoose schemas enforce field constraints, bcrypt password hashing, and partial unique indexes (such as one active lead per organization, project, or team).
+### Architecture Components
+
+- **Frontend (`frontend/src/`)**: Handles application routing, authentication state through `AuthContext`, permission-aware UI rendering and API communication through the shared API client.
+- **API Layer (`backend/routes/`)**: Exposes REST endpoints for authentication, organizations, projects, teams, memberships, invitations and join requests.
+- **Authentication & Authorization (`backend/middleware/`)**: Verifies JWTs, loads the authenticated user, validates incoming requests and resolves permissions from the user's actual organization, project and team memberships.
+- **Controllers & Services (`backend/controllers/`, `backend/services/`)**: Controllers handle HTTP requests and responses, while services implement business rules, membership operations and transactional workflows.
+- **Models & Database (`backend/models/`)**: Mongoose schemas define entities, relationships, validation rules and database indexes. MongoDB stores application data and supports multi-document transactions.
+
+Frontend permission checks control what actions are presented to the user, while the backend independently enforces authorization for every protected operation.
 
 ### Organizational Hierarchy
 
-Every non-admin role is stored on a membership collection rather than on the user document, making permissions contextual to each resource:
+The core structure of InfraMap follows an organization → project → team hierarchy.
 
 ```mermaid
-flowchart TD
-    Org["Organization"] -->|"contains"| Proj["Projects"]
-    Proj -->|"contains"| Team["Teams"]
-    Team -->|"includes"| Members["Team Members"]
+flowchart TB
+    Org["Organization"]
+    Projects["Projects"]
+    Teams["Teams"]
+    Members["Team Members"]
 
-    User["User"] -.->|"OrganizationMembership: Head or Member"| Org
-    User -.->|"ProjectMembership: Project Lead or Developer"| Proj
-    User -.->|"TeamMembership: Team Lead or Developer"| Team
+    Org --> Projects
+    Projects --> Teams
+    Teams --> Members
+
+    User["User Account"]
+
+    User -.->|"OrganizationMembership"| Org
+    User -.->|"ProjectMembership"| Projects
+    User -.->|"TeamMembership"| Teams
+
+    Admin["Platform Admin"]
+    Admin -.->|"Platform-wide role"| Org
 ```
 
-- **Contextual Roles**: A single user can be a **Project Lead** in one project and a **Developer** in another, or a **Team Lead** in one team and a **Developer** in a sibling team.
-- **Platform Admin**: Stored on `User.platformRole` (`platform_admin`). It operates strictly at the platform level for organization onboarding and has no access to internal projects, teams, or members.
-- **Cascading Access**: Access checks verify every parent level. Deactivating an organization, project, or membership immediately revokes access to all nested resources below it.
+Every non-admin role is associated with a membership record rather than being treated as a single global role.
+
+**Contextual Roles**
+
+A user can have different responsibilities in different contexts. For example:
+
+- A user can be a Project Lead in one project and a Developer in another.
+- A user can be a Team Lead in one team and a Developer in another.
+- Organization Head permissions apply within their organization.
+- Platform Admin is the only platform-wide administrative role.
+
+**Access Hierarchy**
+
+Access is checked across the parent relationships. A user must have the appropriate active organization membership before receiving project membership, and valid project membership before being added to a team.
+
+Deactivating an organization, project or membership prevents access to the corresponding nested resources according to the application's authorization rules.
 
 ---
 
 ## Roles and Permissions
 
+InfraMap implements five distinct permission levels.
+
 | Role | Scope | Main Permissions |
 |---|---|---|
-| **Platform Admin** | Platform | Create, list, view, update (`name`, `description`), and deactivate organizations; reissue pending Head invitations. Cannot view internal projects, teams, or members. |
-| **Organization Head** | Organization | View/update their organization, invite and remove organization members, create/delete/update projects, add/remove project members, assign Project Leads, and manage teams and join requests inside their organization. |
-| **Project Lead** | Assigned Project | View and update assigned projects, create/update/delete teams within those projects, assign Team Leads, add/remove team members, and approve/reject team join requests. |
-| **Team Lead** | Assigned Team | View their project and all sibling teams within it, add or remove non-lead members in their assigned team, and approve/reject join requests for their assigned team. Cannot modify other teams or assign Team Leads. |
-| **Developer** | Assigned Project / Team | View assigned projects, explore all teams and members within those projects, submit join requests for teams they are not in, and track their own join-request statuses. Cannot modify teams or memberships. |
+| **Platform Admin** | Platform | Creates, lists, updates and deactivates organizations and manages Organization Head onboarding. Cannot access internal projects, teams or members. |
+| **Organization Head** | Organization | Manages organization details and members, creates and manages projects, adds project members, allocates Project Leads and manages organization-level project and team operations. |
+| **Project Lead** | Assigned Project | Views and updates assigned projects, creates, updates and deletes teams, assigns Team Leads, manages team membership and reviews team join requests. |
+| **Team Lead** | Assigned Team | Views their project and its teams, manages non-lead members of their assigned team and reviews join requests for that team. Cannot independently modify other teams or assign Team Leads. |
+| **Developer** | Assigned Project / Team | Explores assigned projects, teams and their members, requests to join other teams within accessible projects and tracks their join-request status. Cannot directly modify teams or memberships. |
+
+Permissions are resolved using database relationships and enforced by the backend rather than relying on role values supplied by the frontend.
 
 ---
 
 ## Application Workflow
 
+The following diagram illustrates the general application flow, from authentication to role-authorized operations.
+
 ```mermaid
-flowchart LR
-    Auth["Register or Log In"] --> JWT["JWT Authentication"]
-    JWT --> Context["Role & Context Resolution"]
-    Context --> Dash["Role-Specific Dashboard"]
-    Dash --> Nav["Organization, Project & Team Navigation"]
-    Nav --> Ops["Permission-Checked Operations"]
+flowchart TD
+    Start(["Open InfraMap"])
+    Auth{"Existing account?"}
+
+    Register["Register Account"]
+    Login["Log In"]
+    JWT["JWT Authentication"]
+    Context["Resolve User & Contextual Memberships"]
+    Dashboard["Role-Specific Dashboard"]
+    Navigation["Organization / Project / Team Navigation"]
+    Permission{"Authorized for operation?"}
+
+    Allowed["Execute Permitted Operation"]
+    Denied["Reject Unauthorized Request"]
+    End(["Return Updated Data / Response"])
+
+    Start --> Auth
+    Auth -->|"No"| Register
+    Auth -->|"Yes"| Login
+    Register --> Login
+    Login --> JWT
+    JWT --> Context
+    Context --> Dashboard
+    Dashboard --> Navigation
+    Navigation --> Permission
+    Permission -->|"Yes"| Allowed
+    Permission -->|"No"| Denied
+    Allowed --> End
+    Denied --> End
 ```
 
-- **Organization Creation & Onboarding**: A Platform Admin creates an organization with a target `headEmail` (status starts as `pending` with an `organization_head` invitation). When the Head registers or logs in with that email, the invitation appears on their Overview dashboard; accepting it activates the organization and grants `organization_head` membership.
-- **Project Management**: An Organization Head creates projects, adds active organization members to a project, and assigns a Project Lead from those project members. Accepting an organization invitation does not automatically grant project or team membership.
-- **Team Management**: An Organization Head or Project Lead creates teams inside a project, assigns a Team Lead from active project members, and manages team membership.
-- **Team Join Requests**: Developers who belong to a project can explore sibling teams in that project and submit a join request. The team's Team Lead, the Project Lead, or the Organization Head reviews the request; membership is granted only upon approval.
+### Organization Creation & Onboarding
+
+1. Platform Admin creates an organization and provides the intended Organization Head email.
+2. The organization is created with pending status and an invitation is recorded.
+3. The intended Head registers or logs in using that email address.
+4. The pending invitation appears on their Overview dashboard.
+5. Accepting the invitation activates the organization and creates the appropriate Organization Membership.
+
+### Project Management
+
+1. Organization Head creates projects within their organization.
+2. Active organization members can be added to a project.
+3. A Project Lead is assigned from the eligible project members.
+4. Project access is governed by the corresponding Project Membership.
+
+Accepting an organization invitation does not automatically grant project or team membership.
+
+### Team Management
+
+1. Organization Head or Project Lead creates teams within a project, according to their permissions.
+2. A Team Lead is assigned from the project's eligible members.
+3. Members with valid project membership can be added to teams.
+4. Team membership determines access to team-specific responsibilities and operations.
+
+### Team Join Requests
+
+1. A Developer explores other teams within an accessible project.
+2. The Developer submits a request to join a team.
+3. The relevant Team Lead, Project Lead or Organization Head reviews the request according to their permissions.
+4. Team membership is granted only after approval.
 
 ---
 
 ## Key Features
 
-- **Interactive Project-Centred Hierarchy**: Opening any project presents a radial node-map flowchart with the project centered and its teams distributed around it with connecting lines. Selecting a team expands an anchored detail panel directly from that node showing its Team Lead, member roster with initials avatars, pending join requests, and role-permitted actions. On smaller screens, the layout adapts into an expandable tree.
-- **Multi-Organization Isolation**: Strict boundary enforcement ensures Platform Admins cannot inspect internal org data and members only see resources within their active organizations and projects.
-- **Contextual RBAC Across Levels**: Dynamic navigation, UI controls, and backend middleware reflect a user's exact role in each organization, project, and team.
-- **Invitation & Join-Request Workflows**: In-app invitation inbox on the Overview dashboard and inline join-request review inside both the radial flowchart and dedicated team views.
-- **Automatic Demo Initialization**: Optional `DEMO_MODE=true` startup initialization populates NovaTech and sample organizations idempotently with a MongoDB lease lock to prevent concurrent startup races.
+- **Interactive Project-Centred Hierarchy:** Each project opens with a radial node-map visualization, placing the project at the centre and distributing its teams around it with connecting lines. Selecting a team expands its details, displaying its Team Lead, member roster, pending join requests and role-permitted actions.
+- **Multi-Organization Management:** Supports multiple organizations with separate projects, teams and memberships.
+- **Contextual Role-Based Access Control:** Permissions are resolved independently across organization, project and team levels.
+- **Project & Team Management:** Create and manage projects, organize teams, assign leads and allocate members.
+- **Invitation-Based Onboarding:** In-app invitation inbox with acceptance and rejection workflows.
+- **Team Join Requests:** Developers can request team membership, while authorized leads can review and approve or reject requests.
+- **Role-Specific Dashboards:** Navigation and available operations adapt to the authenticated user's permissions.
+- **Demo Data Seeding:** A reusable seed script populates the application with sample organizations, projects, teams, users and membership relationships.
 
 ---
 
 ## Local Setup
 
+Follow these steps to run InfraMap locally.
+
 ### Prerequisites
 
-- **Node.js** `>= 22` and **npm**
-- **MongoDB** running as a **replica set** (local installation configured with `replSetName`, or a MongoDB Atlas cluster). InfraMap uses multi-document transactions, so the backend refuses to start against a standalone MongoDB instance.
+- **Node.js:** Version `>= 22`
+- **npm**
+- **MongoDB:** A running replica set, either locally configured or through MongoDB Atlas.
 
-> **Local MongoDB Replica Set Tip:** Add `replication: { replSetName: "rs0" }` to `mongod.cfg` / `mongod.conf`, restart MongoDB, and run `rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })` once in `mongosh`.
+InfraMap uses multi-document MongoDB transactions, so the backend requires a replica-set deployment rather than a standalone MongoDB instance.
+
+**Local MongoDB Replica Set Tip:** Configure `replSetName: "rs0"` in your MongoDB configuration file (`mongod.cfg` / `mongod.conf`), restart MongoDB, and initialize the replica set once using `mongosh`:
+
+```javascript
+rs.initiate({
+  _id: "rs0",
+  members: [{ _id: 0, host: "127.0.0.1:27017" }]
+});
+```
 
 ### Step 1: Clone the Repository
 
 ```bash
 git clone <repository-url>
-cd "Frigga Cloud"
+cd InfraMap
 ```
+
+Replace `<repository-url>` with the actual GitHub repository URL.
 
 ### Step 2: Install Dependencies
 
-Install root, backend, and frontend dependencies:
+From the repository root, install the root, backend and frontend dependencies:
 
 ```bash
 npm run install:all
@@ -168,7 +303,9 @@ npm run install:all
 
 ### Step 3: Configure Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` and update the values:
+Copy `backend/.env.example` to `backend/.env` and configure the required values.
+
+Example configuration:
 
 ```env
 PORT=5000
@@ -177,21 +314,59 @@ TRUST_PROXY=0
 
 MONGODB_URI=mongodb://127.0.0.1:27017/inframap?replicaSet=rs0
 
-# Generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-JWT_SECRET=replace-with-a-random-string-of-at-least-32-characters
+# Generate a secure random string of at least 32 characters
+JWT_SECRET=replace-with-a-random-secret
 JWT_EXPIRES_IN=1h
 
-# Enable automatic demo data initialization on startup (keep false in production)
-DEMO_MODE=true
+# Set to true for automatic demo initialization on startup (keep false in production)
+DEMO_MODE=false
 ```
 
-- `MONGODB_URI`: Connection string to your MongoDB replica set or Atlas cluster.
-- `JWT_SECRET`: Required signing secret (minimum 32 characters).
-- `CLIENT_URL`: Exact frontend origin allowed by CORS (`http://localhost:5173` in development).
-- `DEMO_MODE`: Set to `true` for automatic demo initialization; keep `false` (or unset) in production.
-- **Frontend**: Uses `http://localhost:5000/api` by default. Copy `frontend/.env.example` to `frontend/.env` only if you need to change `VITE_API_URL`.
+Important environment variables:
 
-### Step 4: Start the Application
+| Variable | Purpose |
+|---|---|
+| `PORT` | Port used by the Express backend. |
+| `CLIENT_URL` | Frontend origin allowed by backend CORS configuration. |
+| `TRUST_PROXY` | Express proxy configuration. |
+| `MONGODB_URI` | MongoDB replica-set connection string. |
+| `JWT_SECRET` | Secret used to sign authentication tokens. |
+| `JWT_EXPIRES_IN` | JWT expiration duration. |
+| `DEMO_MODE` | Automatically initializes demo data on startup when set to `true` (defaults to `false`). |
+
+Generate a secure JWT secret using:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+**Frontend configuration:** The frontend uses `http://localhost:5000/api` by default. If you need a different API URL, copy `frontend/.env.example` to `frontend/.env` and configure `VITE_API_URL`.
+
+Do not commit your actual `.env` files. Use the provided example files as configuration templates.
+
+### Step 4: Populate the Demo Database
+
+You can populate the demo environment in either of two ways:
+
+- **Option A — Manual seed (default, when `DEMO_MODE=false`):** Run the seed command from the repository root:
+
+  ```bash
+  npm run seed
+  ```
+
+- **Option B — Automatic initialization on startup:** Set `DEMO_MODE=true` in `backend/.env` before starting the server. Because `DEMO_MODE` defaults to `false`, automatic initialization is disabled unless explicitly enabled.
+
+Both methods create the sample environment using the existing application models and password-hashing mechanism:
+
+- Five organizations.
+- NovaTech's projects and teams.
+- Demo user accounts for all five roles.
+- Organization, project and team memberships.
+- Sample invitations and pending team join requests.
+
+Both methods are idempotent and non-destructive, avoiding duplicate records and preserving existing application data when run again.
+
+### Step 5: Start the Application
 
 Start both the backend and frontend together from the repository root:
 
@@ -199,33 +374,51 @@ Start both the backend and frontend together from the repository root:
 npm run dev
 ```
 
-Or run them independently:
+Alternatively, run them independently:
 
 ```bash
-npm run dev:backend    # http://localhost:5000 (health check: GET /api/health)
-npm run dev:frontend   # http://localhost:5173
+npm run dev:backend
+npm run dev:frontend
 ```
 
-### Step 5: Demo Initialization
+The default local addresses are:
 
-When `DEMO_MODE=true` is set in `backend/.env`:
-
-1. The backend connects to MongoDB and checks whether the demo environment already exists.
-2. On a fresh database, it acquires a MongoDB lease lock (`system_locks`) to prevent concurrent startup collisions and automatically seeds NovaTech, the four additional organizations, the Platform Admin, and all demo accounts.
-3. On subsequent restarts, initialization is skipped without modifying existing records or passwords.
-
-You can also run the seed script manually at any time from the repository root:
-
-```bash
-npm run seed
-```
-
-Both automatic startup initialization and `npm run seed` are idempotent and non-destructive—they never drop collections, delete existing users, or overwrite reviewer changes.
+| Service | URL |
+|---|---|
+| Frontend | `http://localhost:5173` |
+| Backend | `http://localhost:5000` |
+| Backend Health Check | `http://localhost:5000/api/health` |
 
 ### Step 6: Log In and Explore
 
-1. Open `http://localhost:5173` in your browser.
-2. Log in as **Platform Admin** (`admin@inframap.demo` / `DemoPassword123!`) to inspect the five organizations at the platform level.
-3. Log in as **NovaTech Organization Head** (`head@novatech.demo` / `DemoPassword123!`) to explore NovaTech's projects, members, and organization controls.
-4. Log in as **Project Lead** (`lead.project@novatech.demo` / `DemoPassword123!`) and open **Customer Portal** to interact with the radial project-team flowchart and manage teams.
-5. Optionally test **Team Lead** (`lead.team@novatech.demo`) and **Developer** (`dev@novatech.demo`) to review or submit team join requests.
+Open `http://localhost:5173` in your browser.
+
+A suggested exploration path:
+
+1. **Platform Admin:** Log in with `admin@inframap.demo` to explore the organization directory and platform-level organization management.
+2. **Organization Head:** Log in with `head@novatech.demo` to explore NovaTech, its projects, teams, members and organization controls.
+3. **Project Lead:** Log in with `lead.project@novatech.demo`, open Customer Portal and explore the interactive radial project-team hierarchy and team management.
+4. **Team Lead:** Log in with `lead.team@novatech.demo` to explore team membership and pending join requests.
+5. **Developer:** Log in with `dev@novatech.demo` to explore team visibility and the join-request workflow.
+
+Use the common demo password documented in the Demo Credentials section above.
+
+---
+
+## Testing
+
+The backend test suite uses Node.js's built-in test runner and Supertest, with MongoDB Memory Server for isolated database testing.
+
+Run the backend tests from the repository root:
+
+```bash
+npm run test:backend
+```
+
+To verify the frontend production build:
+
+```bash
+npm run build:frontend
+```
+
+These checks cover the application's backend workflows and frontend build integrity.
