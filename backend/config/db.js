@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { initializeModels } from '../models/index.js';
 
-// Registration, approvals and access removal rely on multi-document
+// Invitations, approvals and access removal rely on multi-document
 // transactions, which a standalone MongoDB server does not support.
 async function assertTransactionSupport(connection) {
   const hello = await connection.db.admin().command({ hello: 1 });

@@ -9,9 +9,7 @@ import {
 } from '../models/index.js';
 import { removeOrganizationMember } from '../services/membershipService.js';
 import { useTestDatabase } from './helpers/database.js';
-import { findToken } from './helpers/email.js';
 import {
-  PASSWORD,
   createUser,
   createWorkspace,
   send,
@@ -53,12 +51,12 @@ describe('organization management', () => {
       const filter = { organization: organization.id };
       assert.equal(await OrganizationMembership.countDocuments(filter), 0);
 
-      await send(null, 'post', '/api/auth/register', {
-        token: findToken('boss@initech.com'),
-        name: 'Boss',
-        email: 'boss@initech.com',
-        password: PASSWORD,
-      }).expect(201);
+      const boss = await createUser({ email: 'boss@initech.com' });
+      await send(
+        boss,
+        'patch',
+        `/api/invitations/${invitation.id}/accept`
+      ).expect(200);
       const details = await send(
         admin,
         'get',
@@ -159,8 +157,9 @@ describe('organization management', () => {
 
   describe('deletion', () => {
     it('closes everything inside and keeps the records', async () => {
-      await send(acme.head, 'post', `${url}/invitations`, {
-        email: 'late@example.com',
+      const late = await createUser();
+      const { body } = await send(acme.head, 'post', `${url}/invitations`, {
+        email: late.email,
       }).expect(201);
       await send(
         acme.projectDeveloper,
@@ -178,12 +177,11 @@ describe('organization management', () => {
       ]) {
         await send(user, 'get', path).expect(403);
       }
-      await send(null, 'post', '/api/auth/register', {
-        token: findToken('late@example.com'),
-        name: 'Late',
-        email: 'late@example.com',
-        password: PASSWORD,
-      }).expect(400);
+      await send(
+        late,
+        'patch',
+        `/api/invitations/${body.data.invitation.id}/accept`
+      ).expect(409);
 
       assert.equal((await Invitation.findOne()).status, 'revoked');
       assert.equal((await TeamJoinRequest.findOne()).status, 'rejected');

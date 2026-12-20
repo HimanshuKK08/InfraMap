@@ -2,7 +2,6 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import { connectDB } from './config/db.js';
 import { env, validateEnv } from './config/env.js';
-import { isEmailConfigured } from './services/emailService.js';
 
 function failStartup(error) {
   console.error(`Failed to start server: ${error.message}`);
@@ -18,8 +17,8 @@ function shutDownOnSignal(server) {
         await mongoose.disconnect();
         process.exit(0);
       });
-      // Longer than the slowest email timeout.
-      setTimeout(() => process.exit(1), 30_000).unref();
+      // Do not wait forever for a request that never finishes.
+      setTimeout(() => process.exit(1), 10_000).unref();
     });
   }
 }
@@ -28,10 +27,6 @@ async function startServer() {
   try {
     validateEnv();
     await connectDB(env.mongodbUri);
-
-    if (!isEmailConfigured()) {
-      console.warn('SMTP is not configured: invitations cannot be sent');
-    }
 
     const server = app.listen(env.port, () => {
       console.log(`Server running on port ${env.port}`);

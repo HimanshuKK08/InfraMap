@@ -11,6 +11,7 @@ import {
   TeamJoinRequest,
   TeamMembership,
   User,
+  initializeModels,
 } from '../models/index.js';
 import { verifyPassword } from '../utils/password.js';
 import { useTestDatabase } from './helpers/database.js';
@@ -207,22 +208,18 @@ describe('models', () => {
         organization: id(),
         invitedBy: id(),
         invitationType: 'member',
-        tokenHash: String(id()),
         expiresAt: new Date(Date.now() + 1000),
         ...overrides,
       });
 
-    it('normalizes email and hides the token hash', async () => {
-      const invitation = await build().save();
-      assert.equal(invitation.email, 'new@example.com');
-      assert.equal('tokenHash' in invitation.toJSON(), false);
-      assert.equal((await Invitation.findById(invitation._id)).tokenHash, undefined);
+    it('normalizes email', () => {
+      assert.equal(build().email, 'new@example.com');
     });
 
     it('only leaves pending once', async () => {
       await assert.rejects(build({ status: 'accepted' }).save(), /must be pending/);
 
-      for (const status of ['accepted', 'expired', 'revoked']) {
+      for (const status of ['accepted', 'rejected', 'expired', 'revoked']) {
         const invitation = await build().save();
         invitation.status = status;
         await invitation.save();
@@ -256,6 +253,30 @@ describe('models', () => {
     await TeamJoinRequest.create(fields);
   });
 
+  it('removes the emailed tokens of an older database, and nothing else', async () => {
+    const { collection } = Invitation;
+    await collection.createIndex({ tokenHash: 1 }, { unique: true });
+    const old = (email, status) => ({
+      email,
+      organization: id(),
+      invitedBy: id(),
+      invitationType: 'member',
+      tokenHash: email,
+      status,
+      expiresAt: new Date(Date.now() + 1000),
+    });
+    await collection.insertMany([old('a@x.com', 'pending'), old('b@x.com', 'accepted')]);
+
+    await initializeModels();
+    await initializeModels();
+
+    const records = await collection.find().sort({ email: 1 }).toArray();
+    assert.deepEqual(records.map(({ status }) => status), ['pending', 'accepted']);
+    assert.ok(records.every((record) => !('tokenHash' in record)));
+    assert.equal(await collection.indexExists('tokenHash_1'), false);
+    assert.equal(await collection.indexExists('one_pending_invitation_per_email'), true);
+  });
+
   it('builds the declared unique indexes in MongoDB', async () => {
     await createUser();
     const uniqueIndexes = async (Model) =>
@@ -276,6 +297,10 @@ describe('models', () => {
     assert.deepEqual(await uniqueIndexes(TeamMembership), [
       'one_active_lead_per_team',
       'user_1_team_1',
+    ]);
+    assert.deepEqual(await uniqueIndexes(Invitation), [
+      'one_pending_head_invitation',
+      'one_pending_invitation_per_email',
     ]);
     assert.deepEqual(await uniqueIndexes(TeamJoinRequest), [
       'one_pending_request_per_user_and_team',

@@ -10,12 +10,13 @@ Users gain access through explicit memberships at each level, and their role can
 
 ## Current Status
 
-Phases 2 to 5 of the backend are implemented: database models, invitations with email delivery, authentication, authorization, dashboards, and the management APIs for organizations, projects, teams, memberships and join requests. The frontend is still a placeholder page.
+Phases 2 to 5 of the backend are implemented: database models, public registration, dashboard invitations, authentication, authorization, dashboards, and the management APIs for organizations, projects, teams, memberships and join requests. The frontend (Phase 6) covers all of these workflows with a basic interface.
 
 Not implemented yet:
 
-- Frontend screens, including the page that invitation links open.
+- Visual design and user experience improvements for the frontend (Phase 7).
 - Services, service dependencies and activity history.
+- Email verification. See [Security note](#security-note).
 
 All communication uses REST APIs. Real-time features are not planned.
 
@@ -28,7 +29,6 @@ All communication uses REST APIs. Real-time features are not planned.
 | Database | MongoDB (replica set), Mongoose |
 | Authentication | JWT, bcrypt |
 | Request validation | Zod |
-| Email | Nodemailer over SMTP |
 | Tests | Node.js test runner, Supertest, mongodb-memory-server |
 
 ---
@@ -73,12 +73,11 @@ Copy `backend/.env.example` to `backend/.env` and fill it in. Git ignores `.env`
 |---|---|
 | `PORT` | Server port. Defaults to 5000. |
 | `MONGODB_URI` | Connection string of a replica set. |
-| `CLIENT_URL` | Frontend origin, without a path or trailing slash. Used for CORS and invitation links. |
+| `CLIENT_URL` | Frontend origin, without a path or trailing slash. Used for CORS. |
 | `TRUST_PROXY` | Number of reverse proxies in front of the server. Defaults to 0. Needed for login rate limiting to see real client addresses. |
 | `JWT_SECRET` | Signing secret, at least 32 characters. |
 | `JWT_EXPIRES_IN` | Token lifetime with a unit, such as `30m`, `1h` or `7d`. |
 | `PLATFORM_ADMIN_*` | Read only by `npm run create-admin`. |
-| `SMTP_*`, `EMAIL_FROM_*` | Email delivery. Optional, see the next section. |
 
 Generate a secret with:
 
@@ -88,44 +87,13 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 The server validates these values and lists every problem before it exits.
 
-### Email
+### Frontend
 
-| Variable | Purpose |
-|---|---|
-| `SMTP_HOST` | Mail server. Leave empty to run without email. |
-| `SMTP_PORT` | Defaults to 587. |
-| `SMTP_SECURE` | `false` for port 587, `true` for port 465. Defaults to `false`. |
-| `SMTP_USER`, `SMTP_PASSWORD` | Login for the mail server. Set both or neither. |
-| `EMAIL_FROM_ADDRESS` | Sender address. Required when email is configured. |
-| `EMAIL_FROM_NAME` | Sender name. Defaults to `InfraMap`. |
-
-**Without email:** leave `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM_ADDRESS` empty. The server starts with a warning and everything works except creating organizations and invitations, which return `503` without saving anything.
-
-**Local testing:** run a mail catcher such as [Mailpit](https://mailpit.axllent.org), which accepts every email and shows it in the browser at `http://localhost:8025`. Nothing leaves your computer.
-
-```env
-SMTP_HOST=127.0.0.1
-SMTP_PORT=1025
-SMTP_SECURE=false
-EMAIL_FROM_ADDRESS=noreply@example.com
-```
-
-**Gmail:** turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords) and use it instead of your normal password. Put the values only in `.env`.
-
-```env
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=<your Gmail address>
-SMTP_PASSWORD=<the app password>
-EMAIL_FROM_ADDRESS=<your Gmail address>
-```
-
-Any other SMTP provider works the same way with the host, port and login it gives you. Most require a sender address or domain that you have verified with them. With a login on an unencrypted port, the server insists on STARTTLS, so the password is never sent in the clear.
+The frontend needs no configuration in development. It uses `http://localhost:5000/api` and always runs on port 5173, so set `CLIENT_URL=http://localhost:5173`. To use another backend address, copy `frontend/.env.example` to `frontend/.env` and change `VITE_API_URL`.
 
 ## 4. Create the Platform Admin
 
-This account cannot be registered through the API. Set the three `PLATFORM_ADMIN_*` variables, then run from `backend`:
+This account cannot be created by registering. Set the three `PLATFORM_ADMIN_*` variables, then run from `backend`:
 
 ```bash
 npm run create-admin
@@ -140,6 +108,7 @@ From the repository root:
 ```bash
 npm run dev            # backend and frontend
 npm run dev:backend    # backend only, http://localhost:5000
+npm run dev:frontend   # frontend only, http://localhost:5173
 npm run start:backend  # backend without file watching
 ```
 
@@ -151,7 +120,53 @@ npm run start:backend  # backend without file watching
 npm run test:backend
 ```
 
-Tests never use `MONGODB_URI` and never contact a mail server. Each test file starts its own temporary replica set, so transactions and unique indexes are real. The first run downloads a MongoDB binary. To use an installed one instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+Tests never use `MONGODB_URI`. Each test file starts its own temporary replica set, so transactions and unique indexes are real. The first run downloads a MongoDB binary. To use an installed one instead, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+
+---
+
+# Frontend Architecture
+
+```text
+frontend/src/
+├── App.jsx           Routes
+├── services/         One function per API endpoint; client.js sends every request
+├── context/          Signed-in user with memberships, success messages
+├── routes/           Guards for signed-in users and Platform Admins
+├── layouts/          Header and navigation, public pages
+├── pages/            One component per route
+├── components/       Form, Table, ActionButton and other shared parts
+├── hooks/            useLoad: load data for a page
+└── utils/            Permissions, form fields, formatting
+```
+
+| Route | Page | For |
+|---|---|---|
+| `/login` | Log in | Signed-out users |
+| `/register` | Create an account | Signed-out users |
+| `/` | Overview with pending invitations | Everyone |
+| `/account` | Profile and roles | Everyone |
+| `/organizations`, `/organizations/new` | List and create organizations | Platform Admin |
+| `/organizations/:organizationId` | Details and Head invitation | Platform Admin, Head |
+| `/organizations/:organizationId/projects` | List and create projects | Head |
+| `/organizations/:organizationId/members` | Members and invitations | Head |
+| `/projects/:projectId` | Details, teams, members, Project Lead | Head, project members |
+| `/teams/:teamId` | Details, members, Team Lead, join requests | Head, project members |
+| `/join-requests` | Own join requests | Project members |
+
+`utils/permissions.js` decides which controls to show. It looks up the user's role for that organization, project or team in `/api/users/me`, which is loaded again on every page change. This only affects the display. The backend checks every request.
+
+The token is kept in `localStorage`, so a login survives a reload. Scripts running on the page can read it there, so never insert unescaped HTML. When the backend rejects the token, the user returns to the login page.
+
+## Not possible yet
+
+The API has no endpoints for these, so the frontend does not offer them:
+
+- listing or cancelling the invitations an organization has created, or seeing that one was rejected
+- transferring the Organization Head role
+- restoring deleted records or listing deleted projects and teams
+- withdrawing a join request or leaving a team
+- changing a name or password, or resetting a forgotten password
+- services and other project resources apart from the repository URL
 
 ---
 
@@ -167,7 +182,6 @@ backend/
 ├── controllers/      Translate HTTP requests and responses
 ├── routes/           Endpoints and the middleware protecting them
 ├── middleware/       authenticate, authorize, validate, errorHandler
-├── templates/        Email contents
 ├── validators/       Zod schemas for request bodies and URL parameters
 ├── utils/            Passwords, tokens, transactions, errors
 ├── scripts/          createPlatformAdmin.js
@@ -193,7 +207,7 @@ All models have `createdAt` and `updatedAt`.
 | ProjectMembership | `user`, `project`, `role`, `status` | `project_lead` or `developer` |
 | Team | `name`, `description`, `project`, `status` | Cannot move to another project. |
 | TeamMembership | `user`, `team`, `role`, `status` | `team_lead` or `developer` |
-| Invitation | `email`, `organization`, `invitedBy`, `invitationType`, `tokenHash`, `expiresAt`, `status` | `pending`, then `accepted`, `expired` or `revoked` |
+| Invitation | `email`, `organization`, `invitedBy`, `invitationType`, `expiresAt`, `status` | `pending`, then `accepted`, `rejected`, `expired` or `revoked` |
 | TeamJoinRequest | `user`, `team`, `status`, `reviewedBy`, `reviewedAt` | `pending`, then `approved` or `rejected` |
 
 ## Rules enforced by unique indexes
@@ -248,25 +262,31 @@ The token contains only the user ID. The user and their roles are read from the 
 
 **Passwords** must have at least 8 characters and at most 72 bytes, which is bcrypt's limit. They are hashed with bcrypt when a user is saved.
 
+**Registration** is open to everyone and asks for a name, email and password. A new account has no memberships. Roles come only from accepted invitations and from assignments by an Organization Head, Project Lead or Team Lead.
+
+**One account per email:** addresses are trimmed and converted to lowercase before they are compared or saved, and a unique index on `User.email` rejects a second account, even when two registrations arrive at the same time. The API answers `409` with "An account with this email already exists. Please log in."
+
 ## Invitation workflow
 
-1. A Platform Admin creates an organization. It starts as `pending`, and an invitation for its Head is issued.
-2. The Head opens the emailed link and registers with its token and the invited email address. The organization becomes `active`.
-3. The Head invites members, who register the same way.
-4. Someone who already has an account logs in and accepts the invitation instead.
+1. A Platform Admin creates an organization with the email address of its Head. The organization starts as `pending`, and an `organization_head` invitation is saved with it.
+2. The Head registers or logs in with that email address and finds the invitation on the dashboard. Accepting it creates their membership and makes the organization `active`.
+3. The Head invites members by email address. They answer the same way and join with the `member` role.
 
-Tokens are random 256-bit values. They expire after 7 days and work once. The database stores only their SHA-256 hash. Issuing a new invitation for the same person revokes the previous one.
+No email is sent. Tell people to register with the address you invited.
 
-The link has the form `CLIENT_URL/accept-invitation#token=...`. The frontend page for it is not built yet. It must read the token from the part after `#`, which browsers do not send to web servers, and pass it to `POST /api/auth/register` or `POST /api/invitations/accept`. The token is never returned by the API or logged.
+- Only the account with the invited email address can see, accept or reject an invitation. To everyone else it does not exist (`404`).
+- The organization and role come from the stored invitation, never from the request.
+- Invitations expire after 7 days and can be answered once. Repeated or simultaneous answers get `409`.
+- There is one pending invitation per person and organization. Inviting the same person again returns `409` until the first one is answered or expires.
+- While an organization is `pending`, the Platform Admin can create a new Head invitation if the first was rejected, expired or has the wrong address. Another address revokes the earlier invitation.
 
-### When an email cannot be sent
+### Security note
 
-An email cannot be part of a database transaction. If sending fails or times out, the API returns `502` and leaves the data in a safe state:
+InfraMap does not check that a person owns the email address they register with. Someone who knows that an address was invited could register it first and accept the invitation. Before real use, add email verification, for example a one-time code at registration. This is planned as a future improvement.
 
-- **New organization:** the organization and its invitation are removed, so you can repeat the request.
-- **Member invitation or replacement Head invitation:** nothing is saved, and any earlier invitation keeps working. The email is sent before the new invitation is saved, so an earlier link is only revoked once its replacement has been sent.
+### Updating an older database
 
-A mail server can deliver a message and still time out. The link in that email then does not work, and the next attempt sends a valid one. A `201` response means that the mail server accepted the message. It cannot detect a later bounce.
+Earlier versions sent invitations by email and stored a token hash with each one. At startup the server removes the `tokenHash` field from existing invitations and drops its unique index, which would otherwise allow only one invitation without a token. Nothing else changes: invitations keep their status, and pending ones appear on the dashboard of the invited person. This happens once and needs no command. Old `SMTP_*` and `EMAIL_FROM_*` lines in `backend/.env` are ignored and can be deleted.
 
 ## Login rate limit
 
@@ -304,7 +324,7 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 | Method and path | Access | Purpose |
 |---|---|---|
 | `GET /api/health` | Public | Server status |
-| `POST /api/auth/register` | Invitation token | Create an account: `token`, `name`, `email`, `password` |
+| `POST /api/auth/register` | Public | Create an account and log in: `name`, `email`, `password` |
 | `POST /api/auth/login` | Public | Log in: `email`, `password` |
 | `GET /api/auth/me` | Logged in | Profile and memberships that currently grant access |
 | `POST /api/auth/logout` | Logged in | See the logout note above |
@@ -312,7 +332,9 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 | `GET /api/dashboard` | Logged in | Overview of everything the user's roles cover |
 | `GET /api/dashboard/projects/:projectId` | Project members, Organization Head | One project with its teams and members |
 | `GET /api/dashboard/teams/:teamId` | Project members, Organization Head | One team with its members and project |
-| `POST /api/invitations/accept` | Logged in | Accept an invitation: `token` |
+| `GET /api/invitations` | Logged in | The caller's pending invitations |
+| `PATCH /api/invitations/:invitationId/accept` | The invited person | Accept and join the organization |
+| `PATCH /api/invitations/:invitationId/reject` | The invited person | Reject |
 
 "Head" below means the Organization Head of the organization concerned, and "project members" includes the leads. `PATCH` accepts any of the listed fields and rejects others.
 
@@ -325,7 +347,7 @@ requireTeamAccess({ projectRoles: ['project_lead'], teamRoles: ['team_lead'] })
 | `GET /api/organizations/:organizationId` | Platform Admin, Head | Basic details |
 | `PATCH /api/organizations/:organizationId` | Platform Admin, Head | Update `name`, `description` |
 | `DELETE /api/organizations/:organizationId` | Platform Admin | Deactivate |
-| `POST /api/organizations/:organizationId/head-invitation` | Platform Admin | Replace the Head invitation while pending: optional `headEmail` |
+| `POST /api/organizations/:organizationId/head-invitation` | Platform Admin | Create a new Head invitation while pending: optional `headEmail` |
 | `GET /api/organizations/:organizationId/members` | Head | Current and former members |
 | `DELETE /api/organizations/:organizationId/members/:userId` | Head | Remove a member |
 | `POST /api/organizations/:organizationId/invitations` | Head | Invite a member: `email` |
@@ -407,13 +429,11 @@ Every error from every endpoint has the shape below. `details` appears only for 
 
 | Status | Meaning |
 |---|---|
-| 400 | Invalid input, malformed JSON or unusable invitation |
+| 400 | Invalid input or malformed JSON |
 | 401 | Missing, invalid or expired token, or wrong credentials |
 | 403 | Not allowed |
 | 404 | Unknown route or record |
-| 409 | Conflict with existing data |
+| 409 | Conflict with existing data, or an invitation that was already answered or has expired |
 | 413 | Request body too large |
 | 429 | Too many failed logins |
 | 500 | Unexpected error. Details are logged on the server and never returned. |
-| 502 | The mail server did not accept the email |
-| 503 | Email is not configured |

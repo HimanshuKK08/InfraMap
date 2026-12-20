@@ -1,7 +1,5 @@
 import { getActiveMemberships } from '../services/accessService.js';
 import * as authService from '../services/authService.js';
-import { registerWithInvitation } from '../services/invitationService.js';
-import { signToken } from '../utils/jwt.js';
 
 export function toProfile(user) {
   return {
@@ -13,9 +11,9 @@ export function toProfile(user) {
 }
 
 export async function register(req, res) {
-  const { token, name, email, password } = req.body;
-  const user = await registerWithInvitation({ token, name, email, password });
-  res.status(201).json({ user: toProfile(user), token: signToken(user._id) });
+  const { name, email, password } = req.body;
+  const { user, token } = await authService.register({ name, email, password });
+  res.status(201).json({ user: toProfile(user), token });
 }
 
 export async function login(req, res) {

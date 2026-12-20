@@ -1,0 +1,253 @@
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import ActionButton from '../components/ActionButton.jsx';
+import Expandable from '../components/Expandable.jsx';
+import { Empty, ErrorMessage, Loading } from '../components/Feedback.jsx';
+import Form from '../components/Form.jsx';
+import { Details, Page, Section } from '../components/Page.jsx';
+import Table from '../components/Table.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useNotify } from '../context/NoticeContext.jsx';
+import useLoad from '../hooks/useLoad.js';
+import { listOrganizationMembers } from '../services/organizations.js';
+import {
+  addProjectMember,
+  assignProjectLead,
+  createTeam,
+  deleteProject,
+  getProjectDashboard,
+  removeProjectMember,
+  updateProject,
+} from '../services/projects.js';
+import { PROJECT_FIELDS, TEAM_FIELDS, userField } from '../utils/fields.js';
+import { formatDate, formatRole } from '../utils/format.js';
+import { getProjectPermissions } from '../utils/permissions.js';
+
+function AddMember({ project, onAdd }) {
+  const { data, error, reload } = useLoad(
+    () => listOrganizationMembers(project.organization),
+    project.organization
+  );
+  if (error) return <ErrorMessage error={error} onRetry={reload} />;
+  if (!data) return <Loading />;
+
+  const memberIds = new Set(project.members.map(({ id }) => id));
+  const candidates = data.filter(
+    ({ id, status }) => status === 'active' && !memberIds.has(id)
+  );
+  if (candidates.length === 0) {
+    return <Empty>Every organization member is already in this project.</Empty>;
+  }
+  return (
+    <Form
+      fields={[userField('Add an organization member', candidates)]}
+      submitLabel="Add to project"
+      resetOnSuccess
+      onSubmit={onAdd}
+    />
+  );
+}
+
+export default function ProjectPage() {
+  const { projectId } = useParams();
+  const { memberships, refresh } = useAuth();
+  const navigate = useNavigate();
+  const notify = useNotify();
+  const {
+    data: project,
+    error,
+    reload,
+  } = useLoad(() => getProjectDashboard(projectId), projectId);
+  if (error) return <ErrorMessage error={error} onRetry={reload} />;
+  if (!project) return <Loading />;
+
+  const can = getProjectPermissions(memberships, project);
+  const { lead, members, teams } = project;
+  const organization = memberships.organizations.find(
+    ({ id }) => id === project.organization
+  );
+  const leadCandidates = members.filter(({ id }) => id !== lead?.id);
+
+  // The change can also affect the user's own roles and navigation.
+  const finish = (text) => {
+    notify(text);
+    reload();
+    refresh();
+  };
+
+  return (
+    <Page
+      key={projectId}
+      title={project.name}
+      parents={
+        can.isHead
+          ? [
+              {
+                to: `/organizations/${project.organization}`,
+                label: organization.name,
+              },
+              {
+                to: `/organizations/${project.organization}/projects`,
+                label: 'Projects',
+              },
+            ]
+          : []
+      }
+    >
+      <Section title="Details">
+        <Details
+          items={[
+            ['Organization', organization?.name],
+            ['Description', project.description],
+            [
+              'Repository',
+              project.repositoryUrl && (
+                <a
+                  href={project.repositoryUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="link"
+                >
+                  {project.repositoryUrl}
+                </a>
+              ),
+            ],
+            [
+              'Project Lead',
+              lead ? `${lead.name} (${lead.email})` : 'Not assigned',
+            ],
+            ['Your role', project.yourRole && formatRole(project.yourRole)],
+            ['Created', formatDate(project.createdAt)],
+          ]}
+        />
+        {can.canEdit && (
+          <Expandable label="Edit details">
+            <Form
+              fields={PROJECT_FIELDS}
+              initialValues={project}
+              submitLabel="Save"
+              onSubmit={async (values) => {
+                await updateProject(projectId, values);
+                finish('Project updated');
+              }}
+            />
+          </Expandable>
+        )}
+      </Section>
+
+      <Section title={`Teams (${teams.length})`}>
+        {teams.length > 0 ? (
+          <Table
+            columns={['Team', 'Team Lead', 'Members', 'Your role']}
+            rows={teams.map((team) => ({
+              id: team.id,
+              cells: [
+                <Link to={`/teams/${team.id}`} className="link">
+                  {team.name}
+                </Link>,
+                team.lead?.name ?? 'Not assigned',
+                team.totalMembers,
+                team.yourRole ? formatRole(team.yourRole) : '—',
+              ],
+            }))}
+          />
+        ) : (
+          <Empty>No teams yet.</Empty>
+        )}
+        {can.canManageTeams && (
+          <Expandable label="Create team">
+            <Form
+              fields={TEAM_FIELDS}
+              submitLabel="Create team"
+              resetOnSuccess
+              onSubmit={async (values) => {
+                const team = await createTeam(projectId, values);
+                finish(`Team ${team.name} created`);
+              }}
+            />
+          </Expandable>
+        )}
+      </Section>
+
+      <Section title={`Project members (${members.length})`}>
+        {members.length > 0 ? (
+          <Table
+            columns={[
+              'Name',
+              'Email',
+              'Role',
+              ...(can.canManageMembers ? ['Actions'] : []),
+            ]}
+            rows={members.map(({ id, name, email, role }) => ({
+              id,
+              cells: [
+                name,
+                email,
+                formatRole(role),
+                ...(can.canManageMembers
+                  ? [
+                      <ActionButton
+                        label="Remove"
+                        danger
+                        confirm={`${name} loses access to this project and is removed from its teams.${
+                          role === 'project_lead'
+                            ? ' The project will have no Project Lead.'
+                            : ''
+                        }`}
+                        onAction={async () => {
+                          await removeProjectMember(projectId, id);
+                          finish(`${name} removed from the project`);
+                        }}
+                      />,
+                    ]
+                  : []),
+              ],
+            }))}
+          />
+        ) : (
+          <Empty>No members yet.</Empty>
+        )}
+        {can.canManageMembers && (
+          <AddMember
+            project={project}
+            onAdd={async ({ userId }) => {
+              await addProjectMember(projectId, userId);
+              finish('Member added to the project');
+            }}
+          />
+        )}
+      </Section>
+
+      {can.canManageMembers && leadCandidates.length > 0 && (
+        <Section title="Project Lead">
+          <p className="text-sm text-slate-600">
+            {lead
+              ? `${lead.name} will become a developer in this project.`
+              : 'This project has no Project Lead.'}
+          </p>
+          <Form
+            fields={[userField('New Project Lead', leadCandidates)]}
+            submitLabel={lead ? 'Replace Project Lead' : 'Assign Project Lead'}
+            resetOnSuccess
+            onSubmit={async ({ userId }) => {
+              await assignProjectLead(projectId, userId);
+              finish('Project Lead assigned');
+            }}
+          />
+        </Section>
+      )}
+
+      {can.canDelete && (
+        <ActionButton
+          label="Delete project"
+          danger
+          confirm={`${project.name} and its teams become inactive, and everyone in them loses access. This cannot be undone in InfraMap.`}
+          onAction={async () => {
+            await deleteProject(projectId);
+            notify('Project deleted');
+            navigate(`/organizations/${project.organization}/projects`);
+          }}
+        />
+      )}
+    </Page>
+  );
+}

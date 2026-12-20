@@ -14,7 +14,6 @@ import {
 import { createProject } from '../../services/projectService.js';
 import { createTeam } from '../../services/teamService.js';
 import { signToken } from '../../utils/jwt.js';
-import './email.js';
 
 export const PASSWORD = 'correct-horse-battery';
 

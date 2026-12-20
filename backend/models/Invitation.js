@@ -2,7 +2,6 @@ import mongoose from 'mongoose';
 import { EMAIL_PATTERN, MAX_EMAIL_LENGTH } from '../utils/email.js';
 
 function removePrivateFields(doc, ret) {
-  delete ret.tokenHash;
   delete ret.__v;
   return ret;
 }
@@ -40,14 +39,6 @@ const invitationSchema = new mongoose.Schema(
       required: [true, 'Invitation type is required'],
     },
 
-    // SHA-256 of the token. The token itself is never stored.
-    tokenHash: {
-      type: String,
-      required: [true, 'Token hash is required'],
-      unique: true,
-      select: false,
-    },
-
     expiresAt: {
       type: Date,
       required: [true, 'Expiry date is required'],
@@ -55,7 +46,7 @@ const invitationSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['pending', 'accepted', 'expired', 'revoked'],
+      enum: ['pending', 'accepted', 'rejected', 'expired', 'revoked'],
       default: 'pending',
     },
   },
@@ -89,8 +80,11 @@ invitationSchema.index(
   }
 );
 
-// Status transitions: pending -> accepted | expired | revoked. The last three
-// are final, so a used invitation can never become usable again.
+// For listing a person's pending invitations.
+invitationSchema.index({ email: 1, status: 1 });
+
+// Status transitions: pending -> accepted | rejected | expired | revoked. All
+// but pending are final, so a used invitation can never become usable again.
 invitationSchema.post('init', function rememberStatus() {
   this.$locals.savedStatus = this.status;
 });

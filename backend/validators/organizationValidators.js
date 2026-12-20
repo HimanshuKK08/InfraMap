@@ -1,11 +1,5 @@
 import { z } from 'zod';
-import {
-  NO_CHANGES,
-  email,
-  hasChanges,
-  invitationToken,
-  objectId,
-} from './common.js';
+import { NO_CHANGES, email, hasChanges, objectId } from './common.js';
 
 export const organizationParams = z.object({ organizationId: objectId });
 
@@ -42,4 +36,4 @@ export const reissueHeadInvitationBody = z.object({
 
 export const inviteMemberBody = z.object({ email });
 
-export const acceptInvitationBody = z.object({ token: invitationToken });
+export const invitationParams = z.object({ invitationId: objectId });

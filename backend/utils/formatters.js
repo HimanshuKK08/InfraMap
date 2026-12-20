@@ -47,6 +47,20 @@ export function toInvitationInfo(invitation) {
     email: invitation.email,
     invitationType: invitation.invitationType,
     status: invitation.status,
+    createdAt: invitation.createdAt,
+    expiresAt: invitation.expiresAt,
+  };
+}
+
+// For the invited person. Expects organization and invitedBy to be populated.
+export function toReceivedInvitation(invitation) {
+  const { organization, invitedBy } = invitation;
+  return {
+    id: invitation.id,
+    organization: { id: organization.id, name: organization.name },
+    invitationType: invitation.invitationType,
+    invitedBy: invitedBy ? { name: invitedBy.name } : null,
+    createdAt: invitation.createdAt,
     expiresAt: invitation.expiresAt,
   };
 }

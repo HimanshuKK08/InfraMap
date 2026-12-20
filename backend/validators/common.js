@@ -12,10 +12,6 @@ export const email = z
   .max(MAX_EMAIL_LENGTH, `Email cannot exceed ${MAX_EMAIL_LENGTH} characters`)
   .regex(EMAIL_PATTERN, 'Please provide a valid email address');
 
-export const invitationToken = z
-  .string('Invitation token is required')
-  .regex(/^[0-9a-f]{64}$/, 'Invitation token is not valid');
-
 export const userBody = z.strictObject({ userId: objectId });
 
 export function hasChanges(body) {

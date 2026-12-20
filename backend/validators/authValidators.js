@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { MIN_PASSWORD_LENGTH, fitsBcryptLimit } from '../utils/password.js';
-import { email, invitationToken } from './common.js';
+import { email } from './common.js';
 
 export const registerBody = z.object({
-  token: invitationToken,
   name: z
     .string('Name is required')
     .trim()

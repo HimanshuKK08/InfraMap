@@ -17,12 +17,12 @@ export async function createOrganization(req, res) {
       name,
       description,
       headEmail,
-      inviter: req.user,
+      inviterId: req.user._id,
     });
 
   sendSuccess(
     res,
-    'Organization created and invitation emailed successfully',
+    'Organization and invitation created successfully',
     {
       organization: toOrganizationInfo(organization),
       invitation: toInvitationInfo(invitation),

@@ -1,25 +1,56 @@
-import { Routes, Route } from 'react-router-dom';
-
-function HomePage() {
-  return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="max-w-lg w-full rounded-2xl border border-slate-800 bg-slate-900/70 p-8 shadow-xl text-center space-y-3">
-        <span className="inline-block rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400 border border-emerald-500/20">
-          Phase 1 Initialized
-        </span>
-        <h1 className="text-3xl font-bold tracking-tight">InfraMap</h1>
-        <p className="text-sm text-slate-400">
-          Organization-centric engineering workspace. Frontend is running with React, Vite, React Router, and Tailwind CSS.
-        </p>
-      </div>
-    </main>
-  );
-}
+import { Route, Routes } from 'react-router-dom';
+import AppLayout from './layouts/AppLayout.jsx';
+import AccountPage from './pages/AccountPage.jsx';
+import CreateOrganizationPage from './pages/CreateOrganizationPage.jsx';
+import JoinRequestsPage from './pages/JoinRequestsPage.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
+import OrganizationMembersPage from './pages/OrganizationMembersPage.jsx';
+import OrganizationPage from './pages/OrganizationPage.jsx';
+import OrganizationProjectsPage from './pages/OrganizationProjectsPage.jsx';
+import OrganizationsPage from './pages/OrganizationsPage.jsx';
+import OverviewPage from './pages/OverviewPage.jsx';
+import ProjectPage from './pages/ProjectPage.jsx';
+import RegisterPage from './pages/RegisterPage.jsx';
+import TeamPage from './pages/TeamPage.jsx';
+import {
+  RequireAuth,
+  RequirePlatformAdmin,
+  SessionGate,
+} from './routes/guards.jsx';
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-    </Routes>
+    <SessionGate>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+
+        <Route element={<RequireAuth />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<OverviewPage />} />
+            <Route path="account" element={<AccountPage />} />
+            <Route path="join-requests" element={<JoinRequestsPage />} />
+
+            <Route element={<RequirePlatformAdmin />}>
+              <Route path="organizations" element={<OrganizationsPage />} />
+              <Route
+                path="organizations/new"
+                element={<CreateOrganizationPage />}
+              />
+            </Route>
+            <Route path="organizations/:organizationId">
+              <Route index element={<OrganizationPage />} />
+              <Route path="projects" element={<OrganizationProjectsPage />} />
+              <Route path="members" element={<OrganizationMembersPage />} />
+            </Route>
+
+            <Route path="projects/:projectId" element={<ProjectPage />} />
+            <Route path="teams/:teamId" element={<TeamPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Route>
+      </Routes>
+    </SessionGate>
   );
 }
