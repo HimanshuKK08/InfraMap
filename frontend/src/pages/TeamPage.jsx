@@ -1,7 +1,13 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton.jsx';
+import Avatar from '../components/Avatar.jsx';
 import Expandable from '../components/Expandable.jsx';
-import { Empty, ErrorMessage, Loading } from '../components/Feedback.jsx';
+import {
+  Empty,
+  ErrorMessage,
+  Loading,
+  RoleBadge,
+} from '../components/Feedback.jsx';
 import Form from '../components/Form.jsx';
 import { Details, Page, Section } from '../components/Page.jsx';
 import Table from '../components/Table.jsx';
@@ -31,24 +37,26 @@ function RequestToJoin({ teamId }) {
   const notify = useNotify();
   const { data, error, reload } = useLoad(listOwnJoinRequests);
   if (error) return <ErrorMessage error={error} onRetry={reload} />;
-  if (!data) return <Loading />;
+  if (!data) return <Loading label="Checking request status…" />;
 
   const isPending = data.some(
-    ({ team, status }) => team.id === teamId && status === 'pending'
+    ({ team, status }) => team?.id === teamId && status === 'pending'
   );
   if (isPending) {
     return (
-      <p className="text-sm">
-        Your request is waiting for a review.{' '}
-        <Link to="/join-requests" className="link">
-          See my join requests
+      <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <span className="h-2 w-2 rounded-full bg-amber-500" />
+        <span>Your join request is awaiting review.</span>
+        <Link to="/join-requests" className="link font-semibold">
+          View requests
         </Link>
-      </p>
+      </div>
     );
   }
   return (
     <ActionButton
       label="Request to join"
+      accent
       onAction={async () => {
         await requestToJoin(teamId);
         notify('Join request sent');
@@ -71,16 +79,21 @@ function JoinRequests({ teamId, onChange }) {
   };
   return (
     <Table
-      columns={['Name', 'Email', 'Requested', 'Actions']}
+      columns={['Applicant', 'Email', 'Requested', 'Actions']}
       rows={data.map(({ id, user, createdAt }) => ({
         id,
         cells: [
-          user?.name,
-          user?.email,
+          <div className="flex items-center gap-2.5">
+            <Avatar name={user?.name} size="sm" />
+            <span className="font-medium text-slate-900">{user?.name}</span>
+          </div>,
+          <span className="text-slate-500">{user?.email}</span>,
           formatDateTime(createdAt),
           <div className="flex gap-2">
             <ActionButton
               label="Approve"
+              accent
+              small
               onAction={review(
                 () => approveJoinRequest(id),
                 `${user?.name} joined the team`
@@ -89,6 +102,7 @@ function JoinRequests({ teamId, onChange }) {
             <ActionButton
               label="Reject"
               danger
+              small
               confirm={`${user?.name} will not join the team, but can ask again.`}
               onAction={review(() => rejectJoinRequest(id), 'Request rejected')}
             />
@@ -111,7 +125,7 @@ function ManagePeople({ team, canAssignLead, onAdd, onAssignLead }) {
   const candidates = data.filter(({ id }) => !memberIds.has(id));
   const leadCandidates = data.filter(({ id }) => id !== team.lead?.id);
   return (
-    <>
+    <div className="grid gap-4 md:grid-cols-2">
       <Section title="Add a member">
         {candidates.length > 0 ? (
           <Form
@@ -140,7 +154,7 @@ function ManagePeople({ team, canAssignLead, onAdd, onAssignLead }) {
           />
         </Section>
       )}
-    </>
+    </div>
   );
 }
 
@@ -165,11 +179,12 @@ export default function TeamPage() {
 
   const actionFor = ({ id, name, role }) =>
     role === 'team_lead' ? (
-      <span className="text-xs text-slate-500">Replace the lead first</span>
+      <span className="text-xs text-slate-400">Replace the lead first</span>
     ) : (
       <ActionButton
         label="Remove"
         danger
+        small
         confirm={`${name} leaves this team but stays in the project.`}
         onAction={async () => {
           await removeTeamMember(teamId, id);
@@ -182,7 +197,26 @@ export default function TeamPage() {
     <Page
       key={teamId}
       title={team.name}
+      subtitle={`Team in ${project.name}`}
       parents={[{ to: `/projects/${project.id}`, label: project.name }]}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {can.canRequestToJoin && <RequestToJoin teamId={teamId} />}
+          {can.canEdit && (
+            <ActionButton
+              label="Delete team"
+              danger
+              small
+              confirm={`${team.name} becomes inactive and its pending join requests are rejected. Its members stay in the project. This cannot be undone in InfraMap.`}
+              onAction={async () => {
+                await deleteTeam(teamId);
+                notify('Team deleted');
+                navigate(`/projects/${project.id}`);
+              }}
+            />
+          )}
+        </div>
+      }
     >
       <Section title="Details">
         <Details
@@ -200,13 +234,12 @@ export default function TeamPage() {
             ['Created', formatDate(team.createdAt)],
           ]}
         />
-        {can.canRequestToJoin && <RequestToJoin teamId={teamId} />}
         {can.canEdit && (
-          <Expandable label="Edit details">
+          <Expandable label="Edit team details">
             <Form
               fields={TEAM_FIELDS}
               initialValues={team}
-              submitLabel="Save"
+              submitLabel="Save changes"
               onSubmit={async (values) => {
                 await updateTeam(teamId, values);
                 finish('Team updated');
@@ -220,7 +253,7 @@ export default function TeamPage() {
         {members.length > 0 ? (
           <Table
             columns={[
-              'Name',
+              'Member',
               'Email',
               'Role',
               ...(can.canManageMembers ? ['Actions'] : []),
@@ -228,9 +261,18 @@ export default function TeamPage() {
             rows={members.map((member) => ({
               id: member.id,
               cells: [
-                member.name,
-                member.email,
-                formatRole(member.role),
+                <div className="flex items-center gap-2.5">
+                  <Avatar
+                    name={member.name}
+                    tone={member.role === 'team_lead' ? 'primary' : 'neutral'}
+                    size="sm"
+                  />
+                  <span className="font-medium text-slate-900">
+                    {member.name}
+                  </span>
+                </div>,
+                <span className="text-slate-500">{member.email}</span>,
+                <RoleBadge role={member.role} />,
                 ...(can.canManageMembers ? [actionFor(member)] : []),
               ],
             }))}
@@ -242,7 +284,7 @@ export default function TeamPage() {
 
       {can.canManageMembers && (
         <>
-          <Section title="Join requests">
+          <Section title="Pending join requests">
             <JoinRequests teamId={teamId} onChange={finish} />
           </Section>
           <ManagePeople
@@ -258,19 +300,6 @@ export default function TeamPage() {
             }}
           />
         </>
-      )}
-
-      {can.canEdit && (
-        <ActionButton
-          label="Delete team"
-          danger
-          confirm={`${team.name} becomes inactive and its pending join requests are rejected. Its members stay in the project. This cannot be undone in InfraMap.`}
-          onAction={async () => {
-            await deleteTeam(teamId);
-            notify('Team deleted');
-            navigate(`/projects/${project.id}`);
-          }}
-        />
       )}
     </Page>
   );

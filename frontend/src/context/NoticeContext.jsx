@@ -1,3 +1,4 @@
+import { CheckCircle2, X } from 'lucide-react';
 import {
   createContext,
   useCallback,
@@ -15,10 +16,7 @@ export const useNotify = () => useContext(NoticeContext);
 // Shows success messages, also when the action moves to another page.
 export function NoticeProvider({ children }) {
   const [notice, setNotice] = useState(null);
-  const notify = useCallback(
-    (text) => setNotice(text && { text }),
-    []
-  );
+  const notify = useCallback((text) => setNotice(text && { text }), []);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -29,11 +27,23 @@ export function NoticeProvider({ children }) {
   return (
     <NoticeContext value={notify}>
       {children}
-      <div role="status" className="fixed right-4 bottom-4 z-10 max-w-sm">
+      <div
+        role="status"
+        className="fixed right-4 bottom-4 z-50 max-w-sm"
+      >
         {notice && (
-          <p className="rounded border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900 shadow">
-            {notice.text}
-          </p>
+          <div className="animate-panel-reveal flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-400" />
+            <p className="flex-1">{notice.text}</p>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss notification"
+              className="rounded p-0.5 text-slate-400 transition-colors hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
       </div>
     </NoticeContext>

@@ -445,15 +445,29 @@ Every error from every endpoint has the shape below. `details` appears only for 
 
 > **Note:** All organizations, users, projects, teams, and invitations below are **sample demo data** for evaluating InfraMap and do not represent real organizations or people.
 
-## Running the Seed Script
+## Automatic Demo Initialization (`DEMO_MODE`)
 
-Make sure `backend/.env` is configured and MongoDB is running as a replica set (required for transactions), then run from the repository root:
+For reviewers and local evaluation, InfraMap can automatically initialize the entire demo environment (including the predefined Platform Admin, NovaTech with 5 projects and 22 teams, and all demo accounts) when the backend starts:
 
-```bash
-npm run seed
-```
+1. Configure `backend/.env` with a MongoDB replica set URI (`MONGODB_URI=...`) and set:
 
-Or from `backend/`:
+   ```env
+   DEMO_MODE=true
+   ```
+
+2. Start the application from the root directory:
+
+   ```bash
+   npm run dev
+   ```
+
+On startup, the backend checks whether the demo environment already exists. If the database is fresh, it acquires a MongoDB initialization lock (preventing duplicate writes if multiple processes start concurrently) and populates the demo data automatically. On subsequent restarts, initialization is skipped without modifying existing records or passwords.
+
+> **Production Safety:** `DEMO_MODE` defaults to `false`. Leave it `false` (or unset) in production so demo accounts and a default Platform Admin are never created automatically.
+
+## Running the Seed Script Manually
+
+If you prefer to populate demo data manually without enabling `DEMO_MODE=true` at startup, run from the repository root (or `backend/`):
 
 ```bash
 npm run seed

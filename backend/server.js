@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import { connectDB } from './config/db.js';
 import { env, validateEnv } from './config/env.js';
+import { ensureDemoDataInitialized } from './services/seedService.js';
 
 function failStartup(error) {
   console.error(`Failed to start server: ${error.message}`);
@@ -27,6 +28,15 @@ async function startServer() {
   try {
     validateEnv();
     await connectDB(env.mongodbUri);
+
+    if (env.demoMode) {
+      const result = await ensureDemoDataInitialized();
+      if (result.initialized) {
+        console.log('Demo environment initialized automatically');
+      } else {
+        console.log('Demo environment already initialized; skipping');
+      }
+    }
 
     const server = app.listen(env.port, () => {
       console.log(`Server running on port ${env.port}`);

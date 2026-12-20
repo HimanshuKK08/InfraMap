@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorMessage, Loading, Warning } from '../components/Feedback.jsx';
 import Form from '../components/Form.jsx';
-import { Page } from '../components/Page.jsx';
+import { Page, Section } from '../components/Page.jsx';
 import { useNotify } from '../context/NoticeContext.jsx';
 import useLoad from '../hooks/useLoad.js';
 import {
@@ -12,12 +12,8 @@ import {
 import { HEAD_EMAIL_FIELD, ORGANIZATION_FIELDS } from '../utils/fields.js';
 import { invitationCreated } from '../utils/format.js';
 
-// After these errors the organization may exist all the same, for example when
-// the connection was lost before the answer arrived.
 const isUnclear = ({ status }) => status === 0 || status >= 500;
 
-// Looks for the organization instead of repeating the request, because names
-// are not unique and a second request would create a duplicate.
 function UnclearResult({ attempt, onReturn }) {
   const { data, error, reload } = useLoad(listOrganizations);
   if (error) {
@@ -64,10 +60,10 @@ function UnclearResult({ attempt, onReturn }) {
           : 'The organization was not created, so you can try again.'}
       </p>
       <div className="flex gap-2">
-        <button type="button" className="btn" onClick={reload}>
+        <button type="button" className="btn btn-sm" onClick={reload}>
           Check again
         </button>
-        <button type="button" className="btn" onClick={onReturn}>
+        <button type="button" className="btn btn-sm" onClick={onReturn}>
           Back to the form
         </button>
       </div>
@@ -99,29 +95,32 @@ export default function CreateOrganizationPage() {
   return (
     <Page
       title="Create organization"
+      subtitle="Onboard a new organization and issue its Organization Head invitation."
       parents={[{ to: '/organizations', label: 'Organizations' }]}
     >
-      {showResult ? (
-        <UnclearResult
-          attempt={attempt}
-          onReturn={() => setShowResult(false)}
-        />
-      ) : (
-        <>
-          <p className="text-sm text-slate-600">
-            The Organization Head sees an invitation on their dashboard after
-            they register or log in with this email address. The organization
-            becomes active when they accept it.
-          </p>
-          <Form
-            fields={[...ORGANIZATION_FIELDS, HEAD_EMAIL_FIELD]}
-            initialValues={attempt?.values}
-            submitLabel="Create organization"
-            pendingLabel="Creating…"
-            onSubmit={handleSubmit}
+      <Section title="Organization details">
+        {showResult ? (
+          <UnclearResult
+            attempt={attempt}
+            onReturn={() => setShowResult(false)}
           />
-        </>
-      )}
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              The Organization Head sees an invitation on their dashboard after
+              they register or log in with this email address. The organization
+              becomes active when they accept it.
+            </p>
+            <Form
+              fields={[...ORGANIZATION_FIELDS, HEAD_EMAIL_FIELD]}
+              initialValues={attempt?.values}
+              submitLabel="Create organization"
+              pendingLabel="Creating…"
+              onSubmit={handleSubmit}
+            />
+          </>
+        )}
+      </Section>
     </Page>
   );
 }

@@ -29,7 +29,10 @@ export default function LoginPage() {
     return <Navigate to={state?.from ?? '/'} replace />;
   }
   return (
-    <PublicLayout title="Log in">
+    <PublicLayout
+      title="Log in"
+      subtitle="Sign in to access your organizations, projects, and teams."
+    >
       {reason === 'expired' && (
         <Warning>Your session has expired. Please log in again.</Warning>
       )}
@@ -37,9 +40,10 @@ export default function LoginPage() {
         fields={FIELDS}
         submitLabel="Log in"
         pendingLabel="Logging in…"
+        fullWidthSubmit
         onSubmit={login}
       />
-      <p className="text-sm">
+      <p className="text-sm text-slate-600">
         New to InfraMap?{' '}
         <Link to="/register" className="link">
           Create an account

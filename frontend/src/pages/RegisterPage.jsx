@@ -46,11 +46,15 @@ export default function RegisterPage() {
 
   if (status === 'signedIn') return <Navigate to="/" replace />;
   return (
-    <PublicLayout title="Create your account">
+    <PublicLayout
+      title="Create your account"
+      subtitle="Join an invited organization or set up your engineering profile."
+    >
       <Form
         fields={FIELDS}
         submitLabel="Create account"
         pendingLabel="Creating account…"
+        fullWidthSubmit
         onSubmit={async ({ confirmation, ...values }) => {
           if (confirmation !== values.password) {
             throw Object.assign(new Error('The passwords do not match.'), {
@@ -61,7 +65,7 @@ export default function RegisterPage() {
           notify('Account created');
         }}
       />
-      <p className="text-sm">
+      <p className="text-sm text-slate-600">
         Already have an account?{' '}
         <Link to="/login" className="link">
           Log in

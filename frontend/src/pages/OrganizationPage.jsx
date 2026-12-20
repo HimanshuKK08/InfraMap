@@ -1,3 +1,4 @@
+import { Layers, Users } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton.jsx';
 import Expandable from '../components/Expandable.jsx';
@@ -39,18 +40,42 @@ export default function OrganizationPage() {
     <Page
       key={organizationId}
       title={data.name}
-      parents={isAdmin ? [{ to: '/organizations', label: 'Organizations' }] : []}
-    >
-      {isHead && (
-        <div className="flex gap-2">
-          <Link to="projects" className="btn">
-            Projects
-          </Link>
-          <Link to="members" className="btn">
-            Members and invitations
-          </Link>
+      subtitle={data.description || 'Organization profile and onboarding status'}
+      parents={
+        isAdmin
+          ? [{ to: '/organizations', label: 'Organizations' }]
+          : [{ to: '/', label: 'Overview' }]
+      }
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {isHead && (
+            <>
+              <Link to="projects" className="btn btn-primary btn-sm">
+                <Layers className="h-3.5 w-3.5" />
+                Projects
+              </Link>
+              <Link to="members" className="btn btn-sm">
+                <Users className="h-3.5 w-3.5" />
+                Members &amp; invitations
+              </Link>
+            </>
+          )}
+          {isAdmin && isOpen && (
+            <ActionButton
+              label="Delete organization"
+              danger
+              small
+              confirm={`${data.name} becomes inactive. Everyone in it loses access to its projects and teams, and pending invitations stop working. This cannot be undone in InfraMap.`}
+              onAction={async () => {
+                await deleteOrganization(organizationId);
+                notify('Organization deleted');
+                navigate('/organizations');
+              }}
+            />
+          )}
         </div>
-      )}
+      }
+    >
       <Section title="Details">
         <Details
           items={[
@@ -67,11 +92,11 @@ export default function OrganizationPage() {
           ]}
         />
         {isOpen && (
-          <Expandable label="Edit details">
+          <Expandable label="Edit organization details">
             <Form
               fields={ORGANIZATION_FIELDS}
               initialValues={data}
-              submitLabel="Save"
+              submitLabel="Save changes"
               onSubmit={async (values) => {
                 await updateOrganization(organizationId, values);
                 notify('Organization updated');
@@ -84,11 +109,13 @@ export default function OrganizationPage() {
       </Section>
 
       {isAdmin && data.status === 'pending' && (
-        <Section title="Organization Head invitation">
+        <Section
+          title="Organization Head invitation"
+          description="Reissue the onboarding invitation if it expired, was rejected, or needs a different email."
+        >
           <p className="text-sm text-slate-600">
             The Organization Head sees the invitation on their dashboard after
-            logging in with {data.headEmail}. Create a new one if it was
-            rejected, has expired or has the wrong address.
+            logging in with <strong className="text-slate-900">{data.headEmail}</strong>.
           </p>
           <Form
             key={data.headEmail}
@@ -106,19 +133,6 @@ export default function OrganizationPage() {
             }}
           />
         </Section>
-      )}
-
-      {isAdmin && isOpen && (
-        <ActionButton
-          label="Delete organization"
-          danger
-          confirm={`${data.name} becomes inactive. Everyone in it loses access to its projects and teams, and pending invitations stop working. This cannot be undone in InfraMap.`}
-          onAction={async () => {
-            await deleteOrganization(organizationId);
-            notify('Organization deleted');
-            navigate('/organizations');
-          }}
-        />
       )}
     </Page>
   );

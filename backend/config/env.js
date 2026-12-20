@@ -14,6 +14,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN,
   trustProxy: process.env.TRUST_PROXY || '0',
+  demoMode: process.env.DEMO_MODE === 'true',
 };
 
 const MIN_JWT_SECRET_LENGTH = 32;

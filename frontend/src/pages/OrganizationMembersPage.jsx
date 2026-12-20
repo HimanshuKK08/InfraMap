@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton.jsx';
-import { ErrorMessage, Loading, StatusBadge } from '../components/Feedback.jsx';
+import Avatar from '../components/Avatar.jsx';
+import {
+  ErrorMessage,
+  Loading,
+  RoleBadge,
+  StatusBadge,
+} from '../components/Feedback.jsx';
 import Form from '../components/Form.jsx';
 import { Page, Section } from '../components/Page.jsx';
 import Table from '../components/Table.jsx';
@@ -16,12 +22,17 @@ import {
 import {
   formatDate,
   formatDateTime,
-  formatRole,
   invitationCreated,
 } from '../utils/format.js';
 
 const INVITE_FIELDS = [
-  { name: 'email', label: 'Email', type: 'email', required: true, maxLength: 254 },
+  {
+    name: 'email',
+    label: 'Email',
+    type: 'email',
+    required: true,
+    maxLength: 254,
+  },
 ];
 
 function Invitations({ organizationId }) {
@@ -35,11 +46,10 @@ function Invitations({ organizationId }) {
   }
 
   return (
-    <Section title="Invite a member">
-      <p className="text-sm text-slate-600">
-        The invitation appears on the person's dashboard after they register or
-        log in with this email address. Former members can be invited again.
-      </p>
+    <Section
+      title="Invite a member"
+      description="The invitation appears on the person's dashboard after they register or log in with this email address. Former members can be invited again."
+    >
       <Form
         fields={INVITE_FIELDS}
         submitLabel="Create invitation"
@@ -48,11 +58,13 @@ function Invitations({ organizationId }) {
         onSubmit={invite}
       />
       {created.length > 0 && (
-        <>
-          <h3 className="pt-2 text-sm font-medium">Invited just now</h3>
+        <div className="space-y-2 border-t border-slate-100 pt-4">
+          <h3 className="text-sm font-semibold text-slate-900">
+            Invited in this session
+          </h3>
           <p className="text-xs text-slate-500">
-            This list is cleared when you leave the page. InfraMap cannot list
-            earlier invitations yet. People who accept appear under Members.
+            This list resets when you leave the page. Accepted invitations
+            appear under Members above.
           </p>
           <Table
             columns={['Email', 'Expires']}
@@ -61,7 +73,7 @@ function Invitations({ organizationId }) {
               cells: [email, formatDateTime(expiresAt)],
             }))}
           />
-        </>
+        </div>
       )}
     </Section>
   );
@@ -90,6 +102,7 @@ export default function OrganizationMembersPage() {
       <ActionButton
         label="Remove"
         danger
+        small
         confirm={`${name} loses access to ${organization.name} and all of its projects and teams.`}
         onAction={async () => {
           await removeOrganizationMember(organizationId, id);
@@ -104,19 +117,31 @@ export default function OrganizationMembersPage() {
     <Page
       key={organizationId}
       title="Members and invitations"
+      subtitle={`Manage organization membership for ${organization.name}`}
       parents={[
         { to: `/organizations/${organizationId}`, label: organization.name },
       ]}
     >
-      <Section title="Members">
+      <Section title={`Members (${members.length})`}>
         <Table
-          columns={['Name', 'Email', 'Role', 'Status', 'Joined', 'Actions']}
+          columns={['Member', 'Email', 'Role', 'Status', 'Joined', 'Actions']}
           rows={members.map((member) => ({
             id: member.id,
             cells: [
-              member.name,
-              member.email,
-              formatRole(member.role),
+              <div className="flex items-center gap-2.5">
+                <Avatar
+                  name={member.name}
+                  tone={
+                    member.role === 'organization_head' ? 'primary' : 'neutral'
+                  }
+                  size="sm"
+                />
+                <span className="font-medium text-slate-900">
+                  {member.name}
+                </span>
+              </div>,
+              <span className="text-slate-500">{member.email}</span>,
+              <RoleBadge role={member.role} />,
               <StatusBadge status={member.status} />,
               formatDate(member.joinedAt),
               actionFor(member),

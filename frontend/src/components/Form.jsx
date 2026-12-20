@@ -1,26 +1,33 @@
+import { Eye, EyeOff } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useNotify } from '../context/NoticeContext.jsx';
 import { ErrorMessage } from './Feedback.jsx';
 
 function Field({ field, defaultValue, error }) {
   const id = useId();
+  const [showPassword, setShowPassword] = useState(false);
   const { label, type = 'text', help, options, ...attributes } = field;
   const hint = error ?? help;
+  const isPassword = type === 'password';
+  const resolvedType = isPassword && showPassword ? 'text' : type;
+
   const props = {
     id,
     defaultValue,
-    className: 'input',
+    className: `input ${isPassword ? 'pr-10' : ''} ${
+      error ? 'border-red-300 focus:border-red-500 focus:ring-red-500/15' : ''
+    }`,
     'aria-invalid': Boolean(error),
     'aria-describedby': hint ? `${id}-hint` : undefined,
     ...attributes,
   };
 
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-800">
         {label}
         {!field.required && (
-          <span className="font-normal text-slate-500"> (optional)</span>
+          <span className="font-normal text-slate-400"> (optional)</span>
         )}
       </label>
       {type === 'textarea' && <textarea rows={3} {...props} />}
@@ -34,7 +41,23 @@ function Field({ field, defaultValue, error }) {
         </select>
       )}
       {type !== 'textarea' && type !== 'select' && (
-        <input type={type} {...props} />
+        <div className="relative">
+          <input type={resolvedType} {...props} />
+          {isPassword && (
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition-colors hover:text-slate-700"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          )}
+        </div>
       )}
       {hint && (
         <p
@@ -57,6 +80,7 @@ export default function Form({
   submitLabel,
   pendingLabel = 'Saving…',
   resetOnSuccess = false,
+  fullWidthSubmit = false,
   onSubmit,
 }) {
   const notify = useNotify();
@@ -91,7 +115,11 @@ export default function Form({
         />
       ))}
       <ErrorMessage error={error} hideFields />
-      <button type="submit" className="btn btn-primary" disabled={pending}>
+      <button
+        type="submit"
+        className={`btn btn-primary ${fullWidthSubmit ? 'w-full' : ''}`}
+        disabled={pending}
+      >
         {pending ? pendingLabel : submitLabel}
       </button>
     </form>

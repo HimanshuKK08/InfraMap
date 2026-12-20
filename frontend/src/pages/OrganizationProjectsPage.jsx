@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Empty, ErrorMessage, Loading } from '../components/Feedback.jsx';
 import Form from '../components/Form.jsx';
@@ -31,6 +32,7 @@ export default function OrganizationProjectsPage() {
   return (
     <Page
       title="Projects"
+      subtitle={`Manage active projects in ${organization.name}`}
       parents={[
         { to: `/organizations/${organizationId}`, label: organization.name },
       ]}
@@ -38,23 +40,37 @@ export default function OrganizationProjectsPage() {
       <Section title={`Active projects (${projects.length})`}>
         {projects.length > 0 ? (
           <Table
-            columns={['Project', 'Description', 'Created']}
+            columns={['Project', 'Description', 'Created', '']}
             rows={projects.map(({ id, name, description, createdAt }) => ({
               id,
               cells: [
-                <Link to={`/projects/${id}`} className="link">
+                <Link
+                  to={`/projects/${id}`}
+                  className="font-semibold text-slate-900 hover:text-teal-700 hover:underline underline-offset-4"
+                >
                   {name}
                 </Link>,
-                description || '—',
+                <span className="text-slate-600">{description || '—'}</span>,
                 formatDate(createdAt),
+                <Link
+                  to={`/projects/${id}`}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800"
+                >
+                  Open hierarchy
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>,
               ],
             }))}
           />
         ) : (
-          <Empty>No projects yet.</Empty>
+          <Empty>No projects yet. Create one below to get started.</Empty>
         )}
       </Section>
-      <Section title="Create project">
+
+      <Section
+        title="Create project"
+        description="New projects can be populated with teams and members from the project hierarchy view."
+      >
         <Form
           fields={PROJECT_FIELDS}
           submitLabel="Create project"

@@ -1,9 +1,16 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import ActionButton from '../components/ActionButton.jsx';
+import Avatar from '../components/Avatar.jsx';
 import Expandable from '../components/Expandable.jsx';
-import { Empty, ErrorMessage, Loading } from '../components/Feedback.jsx';
+import {
+  Empty,
+  ErrorMessage,
+  Loading,
+  RoleBadge,
+} from '../components/Feedback.jsx';
 import Form from '../components/Form.jsx';
 import { Details, Page, Section } from '../components/Page.jsx';
+import ProjectHierarchy from '../components/ProjectHierarchy.jsx';
 import Table from '../components/Table.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useNotify } from '../context/NoticeContext.jsx';
@@ -12,13 +19,12 @@ import { listOrganizationMembers } from '../services/organizations.js';
 import {
   addProjectMember,
   assignProjectLead,
-  createTeam,
   deleteProject,
   getProjectDashboard,
   removeProjectMember,
   updateProject,
 } from '../services/projects.js';
-import { PROJECT_FIELDS, TEAM_FIELDS, userField } from '../utils/fields.js';
+import { PROJECT_FIELDS, userField } from '../utils/fields.js';
 import { formatDate, formatRole } from '../utils/format.js';
 import { getProjectPermissions } from '../utils/permissions.js';
 
@@ -28,7 +34,7 @@ function AddMember({ project, onAdd }) {
     project.organization
   );
   if (error) return <ErrorMessage error={error} onRetry={reload} />;
-  if (!data) return <Loading />;
+  if (!data) return <Loading label="Loading organization members…" />;
 
   const memberIds = new Set(project.members.map(({ id }) => id));
   const candidates = data.filter(
@@ -61,7 +67,7 @@ export default function ProjectPage() {
   if (!project) return <Loading />;
 
   const can = getProjectPermissions(memberships, project);
-  const { lead, members, teams } = project;
+  const { lead, members } = project;
   const organization = memberships.organizations.find(
     ({ id }) => id === project.organization
   );
@@ -78,8 +84,9 @@ export default function ProjectPage() {
     <Page
       key={projectId}
       title={project.name}
+      subtitle="Interactive project, team, and member hierarchy"
       parents={
-        can.isHead
+        can.isHead && organization
           ? [
               {
                 to: `/organizations/${project.organization}`,
@@ -90,10 +97,35 @@ export default function ProjectPage() {
                 label: 'Projects',
               },
             ]
-          : []
+          : [{ to: '/', label: 'Overview' }]
+      }
+      actions={
+        can.canDelete && (
+          <ActionButton
+            label="Delete project"
+            danger
+            small
+            confirm={`${project.name} and its teams become inactive, and everyone in them loses access. This cannot be undone in InfraMap.`}
+            onAction={async () => {
+              await deleteProject(projectId);
+              notify('Project deleted');
+              navigate(`/organizations/${project.organization}/projects`);
+            }}
+          />
+        )
       }
     >
-      <Section title="Details">
+      {/* Centrepiece: Interactive Project → Teams → Members Hierarchy */}
+      <ProjectHierarchy
+        project={project}
+        organizationName={organization?.name}
+        memberships={memberships}
+        can={can}
+        onChanged={finish}
+      />
+
+      {/* Project Details & Edit */}
+      <Section title="Project details">
         <Details
           items={[
             ['Organization', organization?.name],
@@ -105,7 +137,7 @@ export default function ProjectPage() {
                   href={project.repositoryUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="link"
+                  className="link font-mono text-xs"
                 >
                   {project.repositoryUrl}
                 </a>
@@ -120,11 +152,11 @@ export default function ProjectPage() {
           ]}
         />
         {can.canEdit && (
-          <Expandable label="Edit details">
+          <Expandable label="Edit project details">
             <Form
               fields={PROJECT_FIELDS}
               initialValues={project}
-              submitLabel="Save"
+              submitLabel="Save changes"
               onSubmit={async (values) => {
                 await updateProject(projectId, values);
                 finish('Project updated');
@@ -134,45 +166,15 @@ export default function ProjectPage() {
         )}
       </Section>
 
-      <Section title={`Teams (${teams.length})`}>
-        {teams.length > 0 ? (
-          <Table
-            columns={['Team', 'Team Lead', 'Members', 'Your role']}
-            rows={teams.map((team) => ({
-              id: team.id,
-              cells: [
-                <Link to={`/teams/${team.id}`} className="link">
-                  {team.name}
-                </Link>,
-                team.lead?.name ?? 'Not assigned',
-                team.totalMembers,
-                team.yourRole ? formatRole(team.yourRole) : '—',
-              ],
-            }))}
-          />
-        ) : (
-          <Empty>No teams yet.</Empty>
-        )}
-        {can.canManageTeams && (
-          <Expandable label="Create team">
-            <Form
-              fields={TEAM_FIELDS}
-              submitLabel="Create team"
-              resetOnSuccess
-              onSubmit={async (values) => {
-                const team = await createTeam(projectId, values);
-                finish(`Team ${team.name} created`);
-              }}
-            />
-          </Expandable>
-        )}
-      </Section>
-
-      <Section title={`Project members (${members.length})`}>
+      {/* Project Membership */}
+      <Section
+        title={`Project members (${members.length})`}
+        description="People with access to this project and its teams."
+      >
         {members.length > 0 ? (
           <Table
             columns={[
-              'Name',
+              'Member',
               'Email',
               'Role',
               ...(can.canManageMembers ? ['Actions'] : []),
@@ -180,14 +182,22 @@ export default function ProjectPage() {
             rows={members.map(({ id, name, email, role }) => ({
               id,
               cells: [
-                name,
-                email,
-                formatRole(role),
+                <div className="flex items-center gap-2.5">
+                  <Avatar
+                    name={name}
+                    tone={role === 'project_lead' ? 'primary' : 'neutral'}
+                    size="sm"
+                  />
+                  <span className="font-medium text-slate-900">{name}</span>
+                </div>,
+                <span className="text-slate-500">{email}</span>,
+                <RoleBadge role={role} />,
                 ...(can.canManageMembers
                   ? [
                       <ActionButton
                         label="Remove"
                         danger
+                        small
                         confirm={`${name} loses access to this project and is removed from its teams.${
                           role === 'project_lead'
                             ? ' The project will have no Project Lead.'
@@ -206,48 +216,48 @@ export default function ProjectPage() {
         ) : (
           <Empty>No members yet.</Empty>
         )}
+
         {can.canManageMembers && (
-          <AddMember
-            project={project}
-            onAdd={async ({ userId }) => {
-              await addProjectMember(projectId, userId);
-              finish('Member added to the project');
-            }}
-          />
+          <div className="grid gap-6 border-t border-slate-100 pt-4 lg:grid-cols-2">
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-slate-900">
+                Add project member
+              </h3>
+              <AddMember
+                project={project}
+                onAdd={async ({ userId }) => {
+                  await addProjectMember(projectId, userId);
+                  finish('Member added to the project');
+                }}
+              />
+            </div>
+
+            {leadCandidates.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-sm font-semibold text-slate-900">
+                  Assign Project Lead
+                </h3>
+                <p className="mb-3 text-xs text-slate-500">
+                  {lead
+                    ? `${lead.name} will become a developer in this project.`
+                    : 'This project has no Project Lead.'}
+                </p>
+                <Form
+                  fields={[userField('New Project Lead', leadCandidates)]}
+                  submitLabel={
+                    lead ? 'Replace Project Lead' : 'Assign Project Lead'
+                  }
+                  resetOnSuccess
+                  onSubmit={async ({ userId }) => {
+                    await assignProjectLead(projectId, userId);
+                    finish('Project Lead assigned');
+                  }}
+                />
+              </div>
+            )}
+          </div>
         )}
       </Section>
-
-      {can.canManageMembers && leadCandidates.length > 0 && (
-        <Section title="Project Lead">
-          <p className="text-sm text-slate-600">
-            {lead
-              ? `${lead.name} will become a developer in this project.`
-              : 'This project has no Project Lead.'}
-          </p>
-          <Form
-            fields={[userField('New Project Lead', leadCandidates)]}
-            submitLabel={lead ? 'Replace Project Lead' : 'Assign Project Lead'}
-            resetOnSuccess
-            onSubmit={async ({ userId }) => {
-              await assignProjectLead(projectId, userId);
-              finish('Project Lead assigned');
-            }}
-          />
-        </Section>
-      )}
-
-      {can.canDelete && (
-        <ActionButton
-          label="Delete project"
-          danger
-          confirm={`${project.name} and its teams become inactive, and everyone in them loses access. This cannot be undone in InfraMap.`}
-          onAction={async () => {
-            await deleteProject(projectId);
-            notify('Project deleted');
-            navigate(`/organizations/${project.organization}/projects`);
-          }}
-        />
-      )}
     </Page>
   );
 }

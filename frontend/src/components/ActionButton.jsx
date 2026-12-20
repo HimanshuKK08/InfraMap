@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNotify } from '../context/NoticeContext.jsx';
 import { ErrorMessage } from './Feedback.jsx';
@@ -9,6 +10,8 @@ export default function ActionButton({
   onAction,
   confirm,
   danger = false,
+  accent = false,
+  small = false,
 }) {
   const dialog = useRef(null);
   const notify = useNotify();
@@ -29,10 +32,12 @@ export default function ActionButton({
     }
   }
 
-  const style = danger ? 'btn btn-danger' : 'btn';
+  const variant = danger ? 'btn-danger' : accent ? 'btn-accent' : '';
+  const style = `btn ${variant} ${small ? 'btn-sm' : ''}`.trim();
+
   if (!confirm) {
     return (
-      <div className="inline-block space-y-2">
+      <div className="inline-flex flex-col items-start gap-2">
         <button type="button" className={style} disabled={pending} onClick={run}>
           {pending ? 'Working…' : label}
         </button>
@@ -56,13 +61,24 @@ export default function ActionButton({
       <dialog
         ref={dialog}
         aria-label={label}
-        className="m-auto w-full max-w-md rounded border border-slate-200 p-6 text-left backdrop:bg-slate-900/40"
+        className="m-auto w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 text-left shadow-xl backdrop:bg-slate-900/40 backdrop:backdrop-blur-[2px]"
       >
         <div className="space-y-4">
-          <h2 className="font-semibold">{label}</h2>
-          <p className="text-sm whitespace-normal text-slate-700">{confirm}</p>
+          <div className="flex items-start gap-3">
+            {danger && (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
+            )}
+            <div className="space-y-1">
+              <h2 className="text-base font-semibold text-slate-900">{label}</h2>
+              <p className="text-sm whitespace-normal text-slate-600">
+                {confirm}
+              </p>
+            </div>
+          </div>
           <ErrorMessage error={error} />
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               className="btn"
@@ -71,7 +87,12 @@ export default function ActionButton({
             >
               Cancel
             </button>
-            <button type="button" className={style} disabled={pending} onClick={run}>
+            <button
+              type="button"
+              className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}
+              disabled={pending}
+              onClick={run}
+            >
               {pending ? 'Working…' : 'Confirm'}
             </button>
           </div>

@@ -1,28 +1,73 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900;
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
+  body {
+    background-color: #F8F7F4;
+    color: #0F172A;
+  }
+
   button:not(:disabled) {
     cursor: pointer;
   }
 }
 
 @layer components {
+  /* Tri-colour system: Primary (#0F172A), Secondary (#F8F7F4 / #FFFFFF), Accent (#0D9488) */
   .btn {
-    @apply inline-flex items-center justify-center rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-2xs transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:pointer-events-none disabled:opacity-50;
   }
+
   .btn-primary {
-    @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-800;
+    @apply border-slate-900 bg-slate-900 text-white shadow-xs hover:border-slate-800 hover:bg-slate-800 hover:text-white;
   }
+
+  .btn-accent {
+    @apply border-teal-600 bg-teal-600 text-white shadow-xs hover:border-teal-700 hover:bg-teal-700 hover:text-white;
+  }
+
   .btn-danger {
-    @apply border-red-300 text-red-700 hover:bg-red-50;
+    @apply border-red-200 bg-white text-red-700 hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus-visible:outline-red-600;
   }
+
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+
   .input {
-    @apply block w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm;
+    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors duration-150 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 focus:outline-none;
   }
+
   .link {
-    @apply text-blue-700 underline-offset-2 hover:underline;
+    @apply font-medium text-teal-700 underline-offset-4 transition-colors hover:text-teal-800 hover:underline;
   }
+
+  .surface {
+    @apply rounded-xl border border-slate-200/90 bg-white shadow-2xs;
+  }
+}
+
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-reveal {
+  animation: panel-reveal 180ms ease-out forwards;
 }
