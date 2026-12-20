@@ -437,3 +437,51 @@ Every error from every endpoint has the shape below. `details` appears only for 
 | 413 | Request body too large |
 | 429 | Too many failed logins |
 | 500 | Unexpected error. Details are logged on the server and never returned. |
+
+
+---
+
+# Demo Environment & Demo Credentials
+
+> **Note:** All organizations, users, projects, teams, and invitations below are **sample demo data** for evaluating InfraMap and do not represent real organizations or people.
+
+## Running the Seed Script
+
+Make sure `backend/.env` is configured and MongoDB is running as a replica set (required for transactions), then run from the repository root:
+
+```bash
+npm run seed
+```
+
+Or from `backend/`:
+
+```bash
+npm run seed
+```
+
+The seed script is **idempotent and non-destructive**: it never drops collections, deletes existing users, or overwrites existing records. Running it multiple times safely skips already-seeded records and prints a summary of created vs. skipped items.
+
+## Demo Login Credentials
+
+All demo accounts share the same password:
+
+```text
+DemoPassword123!
+```
+
+| Role | Email | Name | Context & What to Explore |
+|---|---|---|---|
+| **Platform Admin** | `admin@inframap.demo` | Sarah Chen | Sees all **5 organizations** (`NovaTech`, `FinEdge`, `MedCore`, `ByteForge`, `CartFlow`) at the platform level. Can create, update, and deactivate organizations; blocked from internal projects, teams, and members. |
+| **Organization Head** | `head@novatech.demo` | Marcus Vance | Heads **NovaTech** (5 projects, 22 teams, 16 org members). Can explore the full organization, manage projects, assign Project Leads, invite/remove members, and inspect every radial project flowchart. |
+| **Project Lead** | `lead.project@novatech.demo` | Elena Rostova | **Project Lead** of `NovaTech → Customer Portal` (5 teams, 4–6 members each) and **Developer** in `NovaTech → Analytics Platform`. Demonstrates contextual roles across projects; can create/edit/delete teams and assign Team Leads in `Customer Portal`. |
+| **Team Lead** | `lead.team@novatech.demo` | David Kim | **Team Lead** of `NovaTech → Customer Portal → Frontend Team` (6 members + 2 pending join requests to review) and **Developer** in `Design System`. Can manage `Frontend Team` members/requests and view sibling teams read-only. |
+| **Developer** | `dev@novatech.demo` | Priya Nair | **Developer** in `Customer Portal` (`Backend API Team`, `QA Automation`) and `Analytics Platform` (`Data Pipeline`, `Telemetry SDK`). Has 1 pending join request (`DevOps & SRE`) visible in **My join requests**, and can request to join `Frontend Team` from the project flowchart. |
+
+### Testing Pending Invitations
+
+Three pending member invitations are seeded for unregistered email addresses (including `alex.rivera@novatech.demo` and `jordan.taylor@novatech.demo` for **NovaTech**, and `lucas.meyer@finedge.demo` for **FinEdge**). Registering a new account with any of those emails will immediately surface the pending invitation on the Overview page to test Accept/Reject workflows.
+
+### Demo Environment Limitations
+
+- Seeded data is static sample data; no external emails are sent when invitations are created.
+- Real-time Socket.IO notifications and Service/Dependency mapping are not part of the current phase.
