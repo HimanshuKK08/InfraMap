@@ -9,6 +9,7 @@ import {
 } from '../models/index.js';
 import { sendEmail } from '../services/emailService.js';
 import { buildInvitationEmail } from '../templates/invitationEmail.js';
+import { hashInvitationToken } from '../utils/invitationToken.js';
 import { useTestDatabase } from './helpers/database.js';
 import {
   createTransport,
@@ -62,6 +63,9 @@ describe('invitation emails', () => {
       email,
       password: PASSWORD,
     });
+  // From the latest email, whether or not sending it succeeded.
+  const attemptedToken = () =>
+    sendMail.mock.calls.at(-1).arguments[0].text.match(/[0-9a-f]{64}/)[0];
 
   describe('email service', () => {
     it('uses the configured server and sender, and reuses the transport', async () => {
@@ -186,9 +190,6 @@ describe('invitation emails', () => {
   });
 
   describe('when delivery fails', () => {
-    const attemptedToken = () =>
-      sendMail.mock.calls.at(-1).arguments[0].text.match(/[0-9a-f]{64}/)[0];
-
     it('reports it without details and logs only codes', async () => {
       failNextEmail(smtpError());
       const response = await invite().expect(502);
@@ -202,10 +203,10 @@ describe('invitation emails', () => {
       );
     });
 
-    it('revokes a member invitation, even if the email did arrive', async () => {
+    it('saves no first member invitation, even if the email did arrive', async () => {
       failNextEmail();
       await invite().expect(502);
-      assert.equal((await Invitation.findOne()).status, 'revoked');
+      assert.equal(await Invitation.countDocuments(), 0);
       await register(attemptedToken()).expect(400);
 
       await invite().expect(201);
@@ -223,6 +224,34 @@ describe('invitation emails', () => {
       assert.equal(await Organization.countDocuments({ name: 'Initech' }), 1);
     });
 
+    it('keeps an organization whose invitation was replaced before the error', async () => {
+      // A reissue succeeds while the first email is still being sent.
+      let reissued;
+      sendMail.mock.mockImplementationOnce(async () => {
+        const { id } = await Organization.findOne({ name: 'Initech' });
+        const url = `${ORGANIZATIONS}/${id}/head-invitation`;
+        reissued = await send(admin, 'post', url, {});
+        throw new Error('Timeout');
+      });
+      await create().expect(502);
+      assert.equal(reissued.status, 201);
+
+      const [first, replacement] = sendMail.mock.calls.map(
+        (call) => call.arguments[0].text.match(/[0-9a-f]{64}/)[0]
+      );
+      const pending = await Invitation.find({ status: 'pending' }).select(
+        '+tokenHash'
+      );
+      assert.deepEqual(
+        pending.map(({ id, tokenHash }) => [id, tokenHash]),
+        [[reissued.body.data.invitation.id, hashInvitationToken(replacement)]]
+      );
+      await register(first).expect(400);
+      await register(replacement).expect(201);
+      const organization = await Organization.findOne({ name: 'Initech' });
+      assert.equal(organization.status, 'active');
+    });
+
     it('keeps an organization whose Head accepted before the error', async () => {
       // The email arrives and is used while the server still waits for SMTP.
       sendMail.mock.mockImplementationOnce(async ({ text }) => {
@@ -235,18 +264,279 @@ describe('invitation emails', () => {
       const invitation = await Invitation.findOne();
       assert.equal(invitation.status, 'accepted');
     });
+  });
 
-    it('keeps the organization when a reissued invitation fails', async () => {
+  describe('reissuing a Head invitation', () => {
+    const OTHER = 'other@example.com';
+    let organizationId;
+    let firstToken;
+    let reissueUrl;
+    beforeEach(async () => {
       const { body } = await create().expect(201);
-      const url = `${ORGANIZATIONS}/${body.data.organization.id}/head-invitation`;
-      failNextEmail();
-      await send(admin, 'post', url, {}).expect(502);
+      organizationId = body.data.organization.id;
+      firstToken = findToken(EMAIL);
+      reissueUrl = `${ORGANIZATIONS}/${organizationId}/head-invitation`;
+    });
 
-      const organization = await Organization.findOne({ name: 'Initech' });
-      assert.equal(organization.status, 'pending');
-      assert.equal(await Invitation.countDocuments({ status: 'pending' }), 0);
-      await send(admin, 'post', url, {}).expect(201);
+    const reissue = (headEmail) =>
+      send(admin, 'post', reissueUrl, { headEmail });
+    const findPending = () =>
+      Invitation.find({ organization: organizationId, status: 'pending' }).select(
+        '+tokenHash'
+      );
+    const assertOnlyPending = async (token) => {
+      const pending = await findPending();
+      assert.deepEqual(
+        pending.map(({ tokenHash }) => tokenHash),
+        [hashInvitationToken(token)]
+      );
+    };
+    const assertHead = async (email) => {
+      const organization = await Organization.findById(organizationId);
+      const memberships = await OrganizationMembership.find({
+        organization: organizationId,
+      }).populate('user');
+      assert.equal(organization.status, 'active');
+      assert.deepEqual(
+        memberships.map(({ user, role }) => [user.email, role]),
+        [[email, 'organization_head']]
+      );
+    };
+
+    it('keeps the earlier invitation usable when delivery fails', async () => {
+      failNextEmail(smtpError());
+      const response = await reissue().expect(502);
+      assert.equal(response.body.success, false);
+
+      await assertOnlyPending(firstToken);
+      await register(attemptedToken()).expect(400);
+      await register(firstToken).expect(201);
+      await assertHead(EMAIL);
+    });
+
+    it('keeps the earlier address when delivery to a new one fails', async () => {
+      failNextEmail();
+      await reissue(OTHER).expect(502);
+
+      const organization = await Organization.findById(organizationId);
+      assert.equal(organization.headEmail, EMAIL);
+      await register(attemptedToken(), OTHER).expect(400);
+      await register(firstToken).expect(201);
+      await assertHead(EMAIL);
+    });
+
+    it('never leaves two usable links after an ambiguous timeout', async () => {
+      // The server accepted the email, but the confirmation never arrived.
+      failNextEmail(Object.assign(new Error('Timeout'), { code: 'ETIMEDOUT' }));
+      await reissue().expect(502);
+      const delivered = attemptedToken();
+
+      await assertOnlyPending(firstToken);
+      await register(delivered).expect(400);
+      await reissue().expect(201);
+      const latest = findToken(EMAIL);
+
+      await assertOnlyPending(latest);
+      await register(firstToken).expect(400);
+      await register(delivered).expect(400);
+      await register(latest).expect(201);
+      await assertHead(EMAIL);
+    });
+
+    it('replaces the earlier invitation once delivered', async () => {
+      const response = await reissue(OTHER).expect(201);
+      const token = findToken(OTHER);
+
+      assert.equal(response.body.data.invitation.email, OTHER);
+      assert.equal(response.text.includes(token), false);
+      await assertOnlyPending(token);
+      const organization = await Organization.findById(organizationId);
+      assert.equal(organization.headEmail, OTHER);
+      await register(firstToken).expect(400);
+      await register(token, OTHER).expect(201);
+      await assertHead(OTHER);
+      await reissue().expect(409);
+    });
+
+    it('replaces an expired invitation, and saves nothing if that fails', async () => {
+      await Invitation.updateOne({}, { expiresAt: new Date(Date.now() - 1000) });
+      failNextEmail();
+      await reissue().expect(502);
+      assert.equal(await Invitation.countDocuments(), 1);
+
+      await reissue().expect(201);
+      await register(firstToken).expect(400);
       await register(findToken(EMAIL)).expect(201);
+      await assertHead(EMAIL);
+    });
+
+    it('does not replace an invitation accepted during delivery', async () => {
+      sendMail.mock.mockImplementationOnce(async () => {
+        await register(firstToken).expect(201);
+      }, sendMail.mock.callCount());
+      await reissue(OTHER).expect(409);
+
+      assert.equal((await findPending()).length, 0);
+      await register(attemptedToken(), OTHER).expect(400);
+      await assertHead(EMAIL);
+    });
+
+    it('leaves one usable invitation after concurrent reissues', async () => {
+      const emails = [1, 2, 3, 4, 5].map((n) => `head${n}@example.com`);
+      const results = await Promise.all(emails.map((email) => reissue(email)));
+      assert.ok(results.every(({ status }) => [201, 409].includes(status)));
+
+      const pending = await findPending();
+      const organization = await Organization.findById(organizationId);
+      assert.equal(pending.length, 1);
+      assert.equal(pending[0].email, organization.headEmail);
+
+      const registrations = [[firstToken, EMAIL]];
+      for (const email of emails) registrations.push([findToken(email), email]);
+      for (const [token, email] of registrations) {
+        const isLatest = hashInvitationToken(token) === pending[0].tokenHash;
+        if (!isLatest) await register(token, email).expect(400);
+      }
+      const { email } = pending[0];
+      await register(findToken(email), email).expect(201);
+      await assertHead(email);
+    });
+  });
+
+  describe('reissuing a member invitation', () => {
+    let firstToken;
+    beforeEach(async () => {
+      await invite().expect(201);
+      firstToken = findToken(EMAIL);
+    });
+
+    const assertOnlyPending = async (...tokens) => {
+      const pending = await Invitation.find({
+        organization: acme._id,
+        status: 'pending',
+      }).select('+tokenHash');
+      assert.deepEqual(
+        pending.map(({ tokenHash }) => tokenHash).sort(),
+        tokens.map(hashInvitationToken).sort()
+      );
+    };
+    const assertMember = async (email) => {
+      const user = await User.findOne({ email });
+      const memberships = await OrganizationMembership.find({ user: user._id });
+      assert.deepEqual(
+        memberships.map(({ organization, role, status }) => [
+          String(organization),
+          role,
+          status,
+        ]),
+        [[acme.id, 'member', 'active']]
+      );
+    };
+
+    it('keeps the earlier invitation usable when delivery fails', async () => {
+      failNextEmail(smtpError());
+      const response = await invite().expect(502);
+      assert.equal(response.body.success, false);
+      assert.equal(/[0-9a-f]{64}/.test(response.text), false);
+
+      assert.equal(await Invitation.countDocuments(), 1);
+      await assertOnlyPending(firstToken);
+      await register(attemptedToken()).expect(400);
+      await register(firstToken).expect(201);
+      await assertMember(EMAIL);
+    });
+
+    it('does not touch it when inviting another address fails', async () => {
+      const other = 'other@example.com';
+      failNextEmail();
+      await invite(other).expect(502);
+
+      await assertOnlyPending(firstToken);
+      assert.equal((await Invitation.findOne()).email, EMAIL);
+      await register(attemptedToken(), other).expect(400);
+      await register(firstToken, other).expect(400);
+      await register(firstToken).expect(201);
+      await assertMember(EMAIL);
+    });
+
+    it('never leaves two usable links after an ambiguous timeout', async () => {
+      // The server accepted the email, but the confirmation never arrived.
+      failNextEmail(Object.assign(new Error('Timeout'), { code: 'ETIMEDOUT' }));
+      await invite().expect(502);
+      const delivered = attemptedToken();
+
+      await assertOnlyPending(firstToken);
+      await register(delivered).expect(400);
+      await invite().expect(201);
+      const latest = findToken(EMAIL);
+
+      await assertOnlyPending(latest);
+      await register(firstToken).expect(400);
+      await register(delivered).expect(400);
+      await register(latest).expect(201);
+      await assertMember(EMAIL);
+    });
+
+    it('replaces the earlier invitation once delivered', async () => {
+      const response = await invite().expect(201);
+      const token = findToken(EMAIL);
+      assert.equal(response.text.includes(token), false);
+
+      const first = await Invitation.findOne({
+        tokenHash: hashInvitationToken(firstToken),
+      });
+      assert.equal(first.status, 'revoked');
+      await assertOnlyPending(token);
+
+      // An existing user follows the same rules as a new one.
+      const user = await createUser({ email: EMAIL });
+      await send(user, 'post', ACCEPT, { token: firstToken }).expect(400);
+      await send(user, 'post', ACCEPT, { token }).expect(200);
+      await assertMember(EMAIL);
+      await invite().expect(409);
+    });
+
+    it('does not replace an invitation accepted during delivery', async () => {
+      sendMail.mock.mockImplementationOnce(async () => {
+        await register(firstToken).expect(201);
+      }, sendMail.mock.callCount());
+      await invite().expect(409);
+
+      await assertOnlyPending();
+      const user = await User.findOne({ email: EMAIL });
+      await send(user, 'post', ACCEPT, { token: attemptedToken() }).expect(400);
+      await assertMember(EMAIL);
+    });
+
+    it('saves nothing if the organization closes during delivery', async () => {
+      const url = `${ORGANIZATIONS}/${acme.id}`;
+      sendMail.mock.mockImplementationOnce(async () => {
+        await send(admin, 'delete', url).expect(200);
+      }, sendMail.mock.callCount());
+      await invite().expect(404);
+
+      await assertOnlyPending();
+      await register(attemptedToken()).expect(400);
+      await register(firstToken).expect(400);
+    });
+
+    it('leaves one usable invitation after concurrent reissues', async () => {
+      const results = await Promise.all(Array.from({ length: 5 }, () => invite()));
+      assert.ok(results.every(({ status }) => [201, 409].includes(status)));
+
+      const pending = await Invitation.find({ status: 'pending' }).select(
+        '+tokenHash'
+      );
+      assert.equal(pending.length, 1);
+      const tokens = sentEmails().map(({ text }) => text.match(/[0-9a-f]{64}/)[0]);
+      assert.equal(new Set(tokens).size, 6);
+      const isUsable = (token) =>
+        hashInvitationToken(token) === pending[0].tokenHash;
+      for (const token of tokens) {
+        if (!isUsable(token)) await register(token).expect(400);
+      }
+      await register(tokens.find(isUsable)).expect(201);
+      await assertMember(EMAIL);
     });
   });
 

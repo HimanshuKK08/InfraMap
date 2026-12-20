@@ -261,10 +261,10 @@ The link has the form `CLIENT_URL/accept-invitation#token=...`. The frontend pag
 
 ### When an email cannot be sent
 
-The invitation is saved first and then emailed, because an email cannot be part of a database transaction. If sending fails or times out, the API returns `502` and undoes its work:
+An email cannot be part of a database transaction. If sending fails or times out, the API returns `502` and leaves the data in a safe state:
 
 - **New organization:** the organization and its invitation are removed, so you can repeat the request.
-- **Member or replacement Head invitation:** the new invitation is revoked. Any earlier invitation it replaced stays revoked too, so send another one.
+- **Member invitation or replacement Head invitation:** nothing is saved, and any earlier invitation keeps working. The email is sent before the new invitation is saved, so an earlier link is only revoked once its replacement has been sent.
 
 A mail server can deliver a message and still time out. The link in that email then does not work, and the next attempt sends a valid one. A `201` response means that the mail server accepted the message. It cannot detect a later bounce.
 
